@@ -1,0 +1,9 @@
+.DS_Store
+node_modules/
+ios/*.xcodeproj
+ios/*.xcworkspace
+ios/.build/
+ios/.swiftpm/
+DerivedData/
+xcuserdata/
+*.log

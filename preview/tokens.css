@@ -1,0 +1,150 @@
+/* Hallmark-inspired token-first visual system for LumaMeter (光尺) */
+/* Critique: 3 distinct tactile photographic aesthetics — matte anodized Leica instrument, pure OLED cinema HUD, and brushed titanium-silver rangefinder. */
+
+:root {
+  --font-display: 'Space Grotesk', 'Inter', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+  --font-body: 'Inter', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+
+  --radius-phone: 52px;
+  --radius-screen: 44px;
+  --radius-card: 16px;
+  --radius-control: 10px;
+  --radius-pill: 999px;
+
+  /* Default outer studio desk (harmonized dynamically per theme) */
+  --desk-bg: #0f1013;
+  --desk-surface: #181a1f;
+  --desk-surface-hover: #21242b;
+  --desk-border: rgba(255, 255, 255, 0.08);
+  --desk-text: #eceef2;
+  --desk-muted: #9299a6;
+  --desk-accent: #e03c28;
+  --desk-glow: rgba(224, 60, 40, 0.14);
+
+  /* Phone chassis */
+  --bezel-outer: #26292f;
+  --bezel-edge: #4e535d;
+  --bezel-shadow: 0 38px 90px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+/* ======================================================================
+   THEME 1: 精密相机仪表风 (Leica / Sekonic / Braun inspired)
+   ====================================================================== */
+[data-theme="instrument"] {
+  --desk-bg: #101114;
+  --desk-surface: #17191d;
+  --desk-surface-hover: #202329;
+  --desk-border: rgba(255, 255, 255, 0.09);
+  --desk-text: #f0f1f3;
+  --desk-muted: #9297a3;
+  --desk-accent: #e03c28;
+  --desk-glow: rgba(224, 60, 40, 0.16);
+
+  --app-bg: #141517;
+  --app-surface: #1c1e22;
+  --app-surface-2: #24272c;
+  --app-surface-press: #2c3037;
+  --app-hairline: rgba(255, 255, 255, 0.09);
+  --app-hairline-strong: rgba(255, 255, 255, 0.18);
+  --app-text: #f3f3f0;
+  --app-text-muted: #9a9ea8;
+  --app-text-dim: #666b75;
+  --app-accent: #e03c28;
+  --app-accent-soft: rgba(224, 60, 40, 0.16);
+  --app-accent-2: #e5a93b;
+  --app-accent-2-soft: rgba(229, 169, 59, 0.16);
+  --app-ok: #46b978;
+  --app-danger: #f04838;
+  --app-on-accent: #ffffff;
+  --app-dial-bg: linear-gradient(180deg, #1b1d21 0%, #272a30 35%, #1d2024 68%, #121316 100%);
+  --app-dial-tick: rgba(243, 243, 240, 0.36);
+  --app-dial-tick-major: #f3f3f0;
+  --app-shutter-ring: #3d4149;
+  --app-shutter-cap: radial-gradient(circle at 35% 30%, #f05a46 0%, #d43522 65%, #9e2112 100%);
+  --app-zone-highlight: #e5a93b;
+  --app-overlay-bg: rgba(20, 21, 23, 0.84);
+  --app-focus: #e5a93b;
+}
+
+/* ======================================================================
+   THEME 2: 现代专业取景器 HUD (Pure OLED Cinema Monitor)
+   ====================================================================== */
+[data-theme="cinemaHUD"] {
+  --desk-bg: #030406;
+  --desk-surface: #0b0e14;
+  --desk-surface-hover: #131822;
+  --desk-border: rgba(56, 217, 245, 0.16);
+  --desk-text: #eaf6fa;
+  --desk-muted: #7e97a3;
+  --desk-accent: #38d9f5;
+  --desk-glow: rgba(56, 217, 245, 0.18);
+
+  --app-bg: #050608;
+  --app-surface: #0b0e14;
+  --app-surface-2: #121822;
+  --app-surface-press: #1a2331;
+  --app-hairline: rgba(56, 217, 245, 0.14);
+  --app-hairline-strong: rgba(56, 217, 245, 0.32);
+  --app-text: #eef9fc;
+  --app-text-muted: #7fa2b0;
+  --app-text-dim: #4c6470;
+  --app-accent: #38d9f5;
+  --app-accent-soft: rgba(56, 217, 245, 0.14);
+  --app-accent-2: #a3f046;
+  --app-accent-2-soft: rgba(163, 240, 70, 0.14);
+  --app-ok: #a3f046;
+  --app-danger: #ff4e6a;
+  --app-on-accent: #041014;
+  --app-dial-bg: linear-gradient(180deg, #06080c 0%, #0e141e 48%, #06080c 100%);
+  --app-dial-tick: rgba(56, 217, 245, 0.36);
+  --app-dial-tick-major: #eafaff;
+  --app-shutter-ring: rgba(56, 217, 245, 0.48);
+  --app-shutter-cap: radial-gradient(circle at 35% 30%, #6ce8ff 0%, #24c3e0 68%, #0b8096 100%);
+  --app-zone-highlight: #a3f046;
+  --app-overlay-bg: rgba(5, 6, 8, 0.8);
+  --app-focus: #38d9f5;
+}
+
+/* ======================================================================
+   THEME 3: 复古银灰机械风 (Brushed Titanium-Silver Rangefinder)
+   ====================================================================== */
+[data-theme="silverRangefinder"] {
+  --desk-bg: #d9d4cb;
+  --desk-surface: #ece8e0;
+  --desk-surface-hover: #f5f2ec;
+  --desk-border: rgba(26, 27, 30, 0.14);
+  --desk-text: #1a1b1e;
+  --desk-muted: #5b5d63;
+  --desk-accent: #d9411e;
+  --desk-glow: rgba(217, 65, 30, 0.12);
+
+  --bezel-outer: #b8b3aa;
+  --bezel-edge: #f0ede7;
+  --bezel-shadow: 0 32px 76px rgba(32, 28, 22, 0.28), 0 0 0 1px rgba(255, 255, 255, 0.72);
+
+  --app-bg: #e5e2dc;
+  --app-surface: #f5f3ee;
+  --app-surface-2: #d8d4cc;
+  --app-surface-press: #c9c4ba;
+  --app-hairline: rgba(26, 27, 30, 0.12);
+  --app-hairline-strong: rgba(26, 27, 30, 0.24);
+  --app-text: #18191c;
+  --app-text-muted: #585b63;
+  --app-text-dim: #81848c;
+  --app-accent: #d9411e;
+  --app-accent-soft: rgba(217, 65, 30, 0.12);
+  --app-accent-2: #1e8254;
+  --app-accent-2-soft: rgba(30, 130, 84, 0.12);
+  --app-ok: #1e8254;
+  --app-danger: #c62f18;
+  --app-on-accent: #ffffff;
+  --app-dial-bg: linear-gradient(180deg, #ccc7be 0%, #f3f1ec 36%, #e0dcd3 68%, #c2bdb4 100%);
+  --app-dial-tick: rgba(24, 25, 28, 0.38);
+  --app-dial-tick-major: #18191c;
+  --app-shutter-ring: #9d988f;
+  --app-shutter-cap: radial-gradient(circle at 35% 30%, #f4623d 0%, #d9411e 68%, #9e270e 100%);
+  --app-zone-highlight: #d9411e;
+  --app-overlay-bg: rgba(245, 243, 238, 0.88);
+  --app-focus: #d9411e;
+}

@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="instrument">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LumaMeter 光尺 — iPhone 测光表交互预览</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./tokens.css" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <main class="studio-layout">
+    <!-- Left / Center Stage: iPhone 16 Pro Handset -->
+    <section class="phone-stage" aria-label="LumaMeter iPhone 交互预览">
+      <div class="iphone-frame" id="iphone-frame">
+        <!-- Interactive Physical Side Hardware Buttons -->
+        <button type="button" class="iphone-side-btn action" id="hw-btn-action" title="物理操作键：切换 极简/专业 模式 (Z)"></button>
+        <button type="button" class="iphone-side-btn vol-up" id="hw-btn-vol-up" title="音量+ 键：锁定/解除 AEL (Space)"></button>
+        <button type="button" class="iphone-side-btn vol-down" id="hw-btn-vol-down" title="音量- 键：盲操记录当前曝光 (Enter)"></button>
+        <div class="iphone-side-btn power" aria-hidden="true"></div>
+
+        <div class="iphone-screen" id="iphone-screen">
+          <!-- iOS Status Bar + Dynamic Island -->
+          <div class="ios-status-bar">
+            <span id="ios-clock">21:08</span>
+            <div class="dynamic-island" aria-hidden="true"></div>
+            <div class="ios-status-right" aria-hidden="true">
+              <svg width="15" height="10" viewBox="0 0 15 10" fill="currentColor">
+                <rect x="0" y="6" width="2.5" height="4" rx="0.6"/>
+                <rect x="4" y="4" width="2.5" height="6" rx="0.6"/>
+                <rect x="8" y="2" width="2.5" height="8" rx="0.6"/>
+                <rect x="12" y="0" width="2.5" height="10" rx="0.6"/>
+              </svg>
+              <svg width="21" height="10" viewBox="0 0 21 10" fill="none">
+                <rect x="0.7" y="0.7" width="17" height="8.6" rx="2.2" stroke="currentColor" stroke-width="1.2"/>
+                <rect x="2.5" y="2.5" width="12" height="5" rx="1" fill="currentColor"/>
+                <path d="M19 3.3V6.7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+              </svg>
+            </div>
+          </div>
+
+          <!-- Top Telemetry Strip -->
+          <header class="app-topbar">
+            <div class="topbar-left">
+              <div class="tele-pill" id="kelvin-pill" title="实时环境色温与绿/品偏色">
+                <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6">
+                  <circle cx="8" cy="8" r="3.2"/>
+                  <path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M12.6 3.4l-1.4 1.4M4.8 11.2l-1.4 1.4"/>
+                </svg>
+                <span id="kelvin-text">5200K</span>
+              </div>
+              <div class="tele-pill" id="ev-pill" title="当前测光 EV100（已含滤镜与校准）">
+                <span id="ev-text">EV 13.5</span>
+              </div>
+            </div>
+
+            <div class="topbar-right">
+              <button type="button" class="icon-btn" id="btn-zen" aria-pressed="false" title="切换极简街拍模式 / 专业模式 (Z)">
+                <span id="zen-btn-label">极简</span>
+              </button>
+              <button type="button" class="icon-btn" id="btn-gear" title="机身档位 / 胶片倒易律 / ND滤镜 / 校准">
+                <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6">
+                  <circle cx="8" cy="8" r="2.5"/>
+                  <path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/>
+                </svg>
+                <span class="gear-dot" id="gear-dot" aria-hidden="true"></span>
+              </button>
+              <button type="button" class="icon-btn" id="btn-ael" aria-pressed="false" title="锁定/解除自动曝光测光值 (AEL / Space)">
+                <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <rect x="3" y="7" width="10" height="7" rx="1.5"/>
+                  <path d="M5 7V5a3 3 0 0 1 6 0v2"/>
+                </svg>
+                <span>AEL</span>
+              </button>
+              <button type="button" class="icon-btn" id="btn-notebook" title="打开胶片曝光笔记">
+                <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6">
+                  <rect x="2.5" y="1.8" width="11" height="12.4" rx="1.6"/>
+                  <path d="M5.5 5.5h5M5.5 8.5h5M5.5 11.5h3"/>
+                </svg>
+                <span class="log-badge" id="log-count-badge">0</span>
+              </button>
+            </div>
+          </header>
+
+          <!-- Floating In-App Toast -->
+          <div class="app-toast" id="app-toast" role="status" aria-live="polite"></div>
+
+          <!-- Optical Viewfinder -->
+          <div class="viewfinder-shell">
+            <div class="viewfinder" id="viewfinder" aria-label="实时光学测光取景器">
+              <canvas id="vf-canvas" width="369" height="236"></canvas>
+
+              <!-- Rangefinder Frameline Overlay -->
+              <div class="frameline-layer">
+                <div class="frameline-box full" id="frameline-box">
+                  <span class="fl-corner tl"></span>
+                  <span class="fl-corner tr"></span>
+                  <span class="fl-corner bl"></span>
+                  <span class="fl-corner br"></span>
+                  <span class="frameline-tag" id="frameline-tag">24mm</span>
+                </div>
+              </div>
+
+              <!-- Top-left Optical Zoom & Active Filter / Low-Light Badges -->
+              <div class="vf-top-left">
+                <button type="button" class="vf-chip vf-zoom-btn" id="btn-zoom" title="光学长焦切换（更精准的点测光视角）">1x</button>
+                <span class="vf-status-chip filter" id="vf-filter-badge" style="display:none;">ND8 -3</span>
+                <button type="button" class="vf-status-chip lowlight" id="btn-lowlight-fix" style="display:none;" title="暗光下手机测光易欠曝，点击自动 +0.7 EV 补偿">暗光 · +0.7</button>
+              </div>
+
+              <!-- Metering Visual Overlays -->
+              <div class="meter-overlay">
+                <div class="matrix-grid" id="matrix-grid"></div>
+                <div class="center-weight-ring" id="center-weight-ring"></div>
+                <div class="highlight-badge" id="highlight-badge">高光保护 P97</div>
+
+                <div class="spot-reticle" id="spot-reticle" style="left:50%; top:50%;">
+                  <span class="spot-reticle-ev" id="spot-reticle-ev">Z V</span>
+                </div>
+
+                <!-- Dual-Point Zone A / B Pins -->
+                <div class="zone-pin pin-a" id="zone-pin-a">
+                  <span class="zone-pin-dot">A</span>
+                  <span class="zone-pin-label" id="zone-pin-a-lbl">--</span>
+                </div>
+                <div class="zone-pin pin-b" id="zone-pin-b">
+                  <span class="zone-pin-dot">B</span>
+                  <span class="zone-pin-label" id="zone-pin-b-lbl">--</span>
+                </div>
+              </div>
+
+              <!-- Live 64-bin Luma Histogram -->
+              <div class="vf-histogram" id="vf-histogram" role="button" tabindex="0" title="点击展开/收起亮度直方图">
+                <canvas id="hist-canvas" width="102" height="36"></canvas>
+                <span class="vf-hist-label">直方图</span>
+              </div>
+
+              <!-- Dual-Point Zone Pinning Buttons -->
+              <div class="vf-pin-bar">
+                <button type="button" class="vf-chip" id="btn-pin-a" title="点击后在取景画面标记暗部测光点 A">点A</button>
+                <button type="button" class="vf-chip" id="btn-pin-b" title="点击后在取景画面标记亮部测光点 B">点B</button>
+                <button type="button" class="vf-chip" id="btn-pin-clear" title="清除 A/B 双点标记" style="display:none;">清除</button>
+              </div>
+
+              <div class="vf-flash" id="vf-flash"></div>
+            </div>
+
+            <!-- False Color IRE Legend (reserved slot for 0px shift) -->
+            <div class="fc-legend" id="fc-legend">
+              <span class="fc-swatch"><i class="c-crush"></i>死黑</span>
+              <span class="fc-swatch"><i class="c-shad"></i>暗部</span>
+              <span class="fc-swatch"><i class="c-mid"></i>中灰</span>
+              <span class="fc-swatch"><i class="c-skin"></i>肤色</span>
+              <span class="fc-swatch"><i class="c-high"></i>高光</span>
+              <span class="fc-swatch"><i class="c-clip"></i>溢出</span>
+            </div>
+          </div>
+
+          <!-- Ansel Adams Zone System Bar (0 - X) -->
+          <section class="zone-section pro-only" aria-label="安塞尔·亚当斯区域曝光标尺">
+            <div class="zone-meta">
+              <div class="zone-readout">
+                <span class="zone-tag" id="zone-tag">ZONE V</span>
+                <span class="zone-desc" id="zone-desc">18% 标准中灰（测光表基准）</span>
+              </div>
+              <span class="zone-delta" id="zone-delta">点A/B测反差</span>
+            </div>
+            <div class="zone-strip" id="zone-strip">
+              <div class="zone-cell" data-z="0">0</div>
+              <div class="zone-cell" data-z="1">I</div>
+              <div class="zone-cell" data-z="2">II</div>
+              <div class="zone-cell" data-z="3">III</div>
+              <div class="zone-cell" data-z="4">IV</div>
+              <div class="zone-cell" data-z="5">V</div>
+              <div class="zone-cell" data-z="6">VI</div>
+              <div class="zone-cell" data-z="7">VII</div>
+              <div class="zone-cell" data-z="8">VIII</div>
+              <div class="zone-cell" data-z="9">IX</div>
+              <div class="zone-cell" data-z="10">X</div>
+              <div class="zone-marker" id="zone-marker" style="left: 50%;"></div>
+              <div class="zone-ab-marker a" id="zone-ab-a">A</div>
+              <div class="zone-ab-marker b" id="zone-ab-b">B</div>
+            </div>
+          </section>
+
+          <!-- Primary Exposure Readout Deck -->
+          <section class="readout-deck" aria-label="曝光三要素读数">
+            <div class="readout-status-row">
+              <div class="mode-badge-wrap">
+                <span class="active-mode-pill" id="active-mode-pill">A</span>
+                <span class="active-mode-desc" id="active-mode-desc">光圈优先 · 自动匹配快门</span>
+              </div>
+              <div class="status-pills-right">
+                <button type="button" class="recip-pill" id="btn-bulb-trigger" style="display:none;" title="打开 B门/长曝 倒计时器">
+                  <span id="recip-pill-text">倒易律 8"</span>
+                </button>
+                <span class="warn-pill" id="warn-pill">溢出</span>
+                <button type="button" class="match-btn" id="btn-match" title="在 M 档下自动匹配快门使曝光归零">
+                  <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="8" cy="8" r="5"/>
+                    <path d="M8 1v2.5M8 12.5V15M1 8h2.5M12.5 8H15"/>
+                  </svg>
+                  <span>归零</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="readout-grid">
+              <button type="button" class="readout-tile selected" id="tile-aperture" data-target="aperture">
+                <span class="readout-label">
+                  光圈
+                  <span class="readout-lock-tag" id="tag-aperture">拨盘</span>
+                </span>
+                <span class="readout-value"><span class="prefix">f/</span><span id="val-aperture">2.8</span></span>
+              </button>
+
+              <button type="button" class="readout-tile" id="tile-shutter" data-target="shutter">
+                <span class="readout-label">
+                  快门
+                  <span class="readout-lock-tag" id="tag-shutter">自动</span>
+                </span>
+                <span class="readout-value" id="val-shutter">1/500</span>
+              </button>
+
+              <button type="button" class="readout-tile" id="tile-iso" data-target="iso">
+                <span class="readout-label">
+                  ISO
+                  <span class="readout-lock-tag" id="tag-iso">感光</span>
+                </span>
+                <span class="readout-value" id="val-iso">100</span>
+              </button>
+            </div>
+
+            <!-- Simultaneous 5-Pair Equivalent Exposure Strip (Lightme-inspired strength) -->
+            <div class="equiv-strip pro-only" id="equiv-strip" role="group" aria-label="等效曝光组合快捷条"></div>
+          </section>
+
+          <!-- Horizontal EV Balance Needle -->
+          <section class="needle-deck" aria-label="曝光补偿与测光偏移标尺">
+            <div class="needle-head">
+              <span id="needle-label">曝光补偿 EV</span>
+              <span class="needle-value" id="needle-value">0.0 EV</span>
+            </div>
+            <div class="needle-track" id="needle-track">
+              <div class="ev-tick major"><span>-3</span></div>
+              <div class="ev-tick"></div>
+              <div class="ev-tick"></div>
+              <div class="ev-tick major"><span>-2</span></div>
+              <div class="ev-tick"></div>
+              <div class="ev-tick"></div>
+              <div class="ev-tick major"><span>-1</span></div>
+              <div class="ev-tick"></div>
+              <div class="ev-tick"></div>
+              <div class="ev-tick zero"><span>0</span></div>
+              <div class="ev-tick"></div>
+              <div class="ev-tick"></div>
+              <div class="ev-tick major"><span>+1</span></div>
+              <div class="ev-tick"></div>
+              <div class="ev-tick"></div>
+              <div class="ev-tick major"><span>+2</span></div>
+              <div class="ev-tick"></div>
+              <div class="ev-tick"></div>
+              <div class="ev-tick major"><span>+3</span></div>
+              <div class="ev-needle centered" id="ev-needle" style="left:50%;"></div>
+            </div>
+          </section>
+
+          <!-- Tactile Knurled Mechanical Dial -->
+          <section class="dial-deck" aria-label="滚花参数调节拨盘">
+            <div class="dial-header">
+              <span>调节目标：<strong class="dial-target-name" id="dial-target-name">光圈 f/</strong></span>
+              <span id="dial-readout-hint">拖动或滚轮微调 1/3 档</span>
+            </div>
+            <div class="dial-wrap">
+              <button type="button" class="nudge-btn" id="dial-prev" aria-label="减少 1/3 档">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M10 3L5 8l5 5"/>
+                </svg>
+              </button>
+              <div class="knurled-wheel" id="knurled-wheel" role="slider" tabindex="0" aria-label="滚花测光拨盘">
+                <div class="knurled-track" id="knurled-track"></div>
+                <div class="knurled-index-mark"></div>
+              </div>
+              <button type="button" class="nudge-btn" id="dial-next" aria-label="增加 1/3 档">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M6 3l5 5-5 5"/>
+                </svg>
+              </button>
+            </div>
+          </section>
+
+          <!-- P / A / S / M Modes + 4 Metering Modes -->
+          <section class="controls-grid">
+            <div class="mode-seg" role="group" aria-label="曝光模式">
+              <button type="button" class="mode-btn" data-mode="P">P<span class="sub">程序</span></button>
+              <button type="button" class="mode-btn active" data-mode="A">A<span class="sub">光圈</span></button>
+              <button type="button" class="mode-btn" data-mode="S">S<span class="sub">快门</span></button>
+              <button type="button" class="mode-btn" data-mode="M">M<span class="sub">手动</span></button>
+            </div>
+
+            <div class="meter-seg pro-only" role="group" aria-label="测光模式">
+              <button type="button" class="meter-btn active" data-meter="matrix">
+                <svg width="15" height="15" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4">
+                  <rect x="2" y="2" width="14" height="14" rx="2"/>
+                  <path d="M2 6.7h14M2 11.3h14M6.7 2v14M11.3 2v14"/>
+                </svg>
+                <span>评价</span>
+              </button>
+              <button type="button" class="meter-btn" data-meter="center">
+                <svg width="15" height="15" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4">
+                  <rect x="2" y="3" width="14" height="12" rx="2"/>
+                  <circle cx="9" cy="9" r="3.4"/>
+                  <circle cx="9" cy="9" r="1" fill="currentColor"/>
+                </svg>
+                <span>中央重点</span>
+              </button>
+              <button type="button" class="meter-btn" data-meter="spot">
+                <svg width="15" height="15" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4">
+                  <circle cx="9" cy="9" r="5.5"/>
+                  <circle cx="9" cy="9" r="1.4" fill="currentColor"/>
+                  <path d="M9 1.5v2M9 14.5v2M1.5 9h2M14.5 9h2"/>
+                </svg>
+                <span>点测光</span>
+              </button>
+              <button type="button" class="meter-btn" data-meter="highlight">
+                <svg width="15" height="15" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4">
+                  <rect x="2" y="3" width="14" height="12" rx="2"/>
+                  <path d="M9 5.5l1 2.2 2.4.3-1.8 1.6.5 2.4-2.1-1.2-2.1 1.2.5-2.4L5.6 8l2.4-.3 1-2.2z" fill="currentColor" stroke="none"/>
+                </svg>
+                <span>高光重点</span>
+              </button>
+            </div>
+          </section>
+
+          <!-- Bottom Action Bar -->
+          <footer class="action-bar">
+            <button type="button" class="tool-btn" id="btn-ev-comp" title="切换到曝光补偿拨盘">
+              <span class="val-tiny" id="tiny-ev-comp">0.0</span>
+              <span>补偿</span>
+            </button>
+
+            <button type="button" class="tool-btn" id="btn-overlay" title="切换辅助视觉：关闭 / 黑白 / 斑马纹 / 伪色">
+              <span class="val-tiny" id="tiny-overlay">关闭</span>
+              <span>视觉</span>
+            </button>
+
+            <button type="button" class="shutter-btn" id="btn-log-shot" aria-label="记录当前曝光到笔记">
+              <span class="shutter-btn-inner">记录</span>
+            </button>
+
+            <button type="button" class="tool-btn" id="btn-frameline" title="切换旁轴焦段取景框线">
+              <span class="val-tiny" id="tiny-frameline">24mm</span>
+              <span>框线</span>
+            </button>
+
+            <button type="button" class="tool-btn" id="btn-cycle-theme" title="切换界面美学风格">
+              <span class="val-tiny" id="tiny-theme">仪表</span>
+              <span>风格</span>
+            </button>
+          </footer>
+
+          <div class="home-indicator"><span></span></div>
+
+          <!-- Shared Backdrop for Slide-Up Sheets -->
+          <div class="sheet-backdrop" id="sheet-backdrop"></div>
+
+          <!-- Gear / Filter / Film Reciprocity / Calibration Slide-Up Sheet -->
+          <aside class="log-sheet gear-sheet" id="gear-sheet" aria-label="器材与校准设置">
+            <div class="sheet-handle"></div>
+            <div class="sheet-header">
+              <div class="sheet-title-group">
+                <span class="sheet-kicker">器材 · 滤镜 · 倒易律 · 校准</span>
+                <strong style="font-family:var(--font-display); font-size:15px;">测光表专业配置</strong>
+              </div>
+              <button type="button" class="icon-btn" id="btn-close-gear">完成</button>
+            </div>
+            <div class="sheet-list">
+              <div class="gear-group">
+                <div class="gear-group-title">
+                  <span>相机机身档位限制</span>
+                  <span id="gear-camera-spec" class="gear-mono">全范围</span>
+                </div>
+                <div class="gear-chip-grid cols-2" id="gear-camera-grid"></div>
+              </div>
+
+              <div class="gear-group">
+                <div class="gear-group-title">
+                  <span>胶片倒易律失效修正</span>
+                  <span id="gear-film-note" class="gear-mono">无修正</span>
+                </div>
+                <div class="gear-chip-grid cols-2" id="gear-film-grid"></div>
+              </div>
+
+              <div class="gear-group">
+                <div class="gear-group-title">
+                  <span>滤镜 / ND 减光系数</span>
+                  <span id="gear-filter-note" class="gear-mono">0 EV</span>
+                </div>
+                <div class="gear-chip-grid cols-4" id="gear-filter-grid"></div>
+              </div>
+
+              <div class="gear-group">
+                <div class="gear-group-title">
+                  <span>传感器校准偏移（对齐灰卡/手持表）</span>
+                  <span id="gear-cal-val" class="gear-mono">0.0 EV</span>
+                </div>
+                <input type="range" class="gear-range" id="gear-cal-slider" min="-2" max="2" step="0.1" value="0" aria-label="传感器校准偏移" />
+                <div class="gear-ref-row">
+                  <input type="number" step="0.1" min="0" max="18" class="gear-ref-input" id="gear-ref-ev" placeholder="参考表 EV100" aria-label="参考测光表 EV100" />
+                  <button type="button" class="sheet-action-btn" id="btn-apply-ref-cal">一键校准</button>
+                  <button type="button" class="sheet-action-btn" id="btn-reset-cal">归零</button>
+                </div>
+              </div>
+            </div>
+          </aside>
+
+          <!-- Bulb / Long Exposure Countdown Timer Modal -->
+          <div class="bulb-modal" id="bulb-modal" aria-label="B门长曝倒计时器">
+            <div class="bulb-card">
+              <div class="bulb-head">
+                <div>
+                  <div class="sheet-kicker" id="bulb-film-name">长曝倒计时</div>
+                  <strong style="font-family:var(--font-display); font-size:15px;">B门 / 倒易律计时器</strong>
+                </div>
+                <button type="button" class="icon-btn" id="btn-close-bulb">关闭</button>
+              </div>
+              <div class="bulb-ring-wrap">
+                <svg class="bulb-ring" width="148" height="148" viewBox="0 0 148 148">
+                  <circle class="bulb-ring-bg" cx="74" cy="74" r="64" />
+                  <circle class="bulb-ring-fg" id="bulb-ring-fg" cx="74" cy="74" r="64" />
+                </svg>
+                <div class="bulb-time-center">
+                  <div class="bulb-time-main" id="bulb-time-main">8.0"</div>
+                  <div class="bulb-time-sub" id="bulb-time-sub">原测光 4.0"</div>
+                </div>
+              </div>
+              <div class="bulb-actions">
+                <button type="button" class="bulb-btn primary" id="btn-bulb-toggle">开始曝光</button>
+                <button type="button" class="bulb-btn" id="btn-bulb-reset">重置</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Film Exposure Notebook Slide-Up Sheet -->
+          <aside class="log-sheet" id="log-sheet" aria-label="胶片曝光笔记">
+            <div class="sheet-handle"></div>
+            <div class="sheet-header">
+              <div class="sheet-title-group">
+                <span class="sheet-kicker">胶片曝光笔记</span>
+                <input type="text" class="roll-name-input" id="roll-name-input" value="Roll #01 · Kodak Portra 400" aria-label="胶卷名称" />
+              </div>
+              <button type="button" class="icon-btn" id="btn-close-sheet">关闭</button>
+            </div>
+            <div class="sheet-actions">
+              <span id="sheet-count-text" style="font-size:11px; color:var(--app-text-muted);">共 0 张记录</span>
+              <div style="display:flex; gap:6px;">
+                <button type="button" class="sheet-action-btn" id="btn-export-csv">导出 CSV</button>
+                <button type="button" class="sheet-action-btn" id="btn-export-md">导出 MD</button>
+              </div>
+            </div>
+            <div class="sheet-list" id="sheet-list"></div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Dock: Desktop Studio Controls -->
+    <aside class="studio-dock" aria-label="桌面对比与测试控制台">
+      <div class="dock-brand">
+        <h1>LumaMeter<span>光尺</span></h1>
+        <p>融合 Lightme 与 myLightMeter 核心优点、直击暗光欠曝与单手操控痛点的 iPhone 测光表。</p>
+      </div>
+
+      <!-- 3-Theme Switcher -->
+      <div class="dock-card">
+        <div class="dock-title">
+          <span>界面美学风格（点击实时切换）</span>
+          <span>3 套</span>
+        </div>
+        <div class="theme-list">
+          <button type="button" class="theme-option active" data-theme-pick="instrument">
+            <span class="theme-swatch-group">
+              <i class="sw-inst-1"></i>
+              <i class="sw-inst-2"></i>
+              <i class="sw-inst-3"></i>
+            </span>
+            <span class="theme-option-copy">
+              <strong>精密相机仪表风</strong>
+              <span>哑光深灰金属 · 朱红指针 · 莱卡 / 世光质感</span>
+            </span>
+          </button>
+
+          <button type="button" class="theme-option" data-theme-pick="cinemaHUD">
+            <span class="theme-swatch-group">
+              <i class="sw-hud-1"></i>
+              <i class="sw-hud-2"></i>
+              <i class="sw-hud-3"></i>
+            </span>
+            <span class="theme-option-copy">
+              <strong>现代专业取景器 HUD</strong>
+              <span>纯黑 OLED · 极细网格 · 青柠示波器配色</span>
+            </span>
+          </button>
+
+          <button type="button" class="theme-option" data-theme-pick="silverRangefinder">
+            <span class="theme-swatch-group">
+              <i class="sw-rf-1"></i>
+              <i class="sw-rf-2"></i>
+              <i class="sw-rf-3"></i>
+            </span>
+            <span class="theme-option-copy">
+              <strong>复古银灰机械风</strong>
+              <span>拉丝钛银 · 暖白表盘 · 珐琅橙红刻度</span>
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Test Scene & Ambient Light Controls -->
+      <div class="dock-card">
+        <div class="dock-title">
+          <span>取景测试场景</span>
+          <span id="dock-ev-badge" style="font-family:var(--font-mono);">EV 13.5</span>
+        </div>
+        <div class="scene-grid" id="scene-grid">
+          <button type="button" class="scene-btn active" data-scene="golden-portrait">
+            <strong>逆光人像</strong>
+            <span>EV13.5 · 3800K</span>
+          </button>
+          <button type="button" class="scene-btn" data-scene="neon-tokyo">
+            <strong>雨夜霓虹</strong>
+            <span>EV6.2 · 4600K</span>
+          </button>
+          <button type="button" class="scene-btn" data-scene="courtyard-arch">
+            <strong>光影庭院</strong>
+            <span>EV14.8 · 5600K</span>
+          </button>
+          <button type="button" class="scene-btn" data-scene="studio-still">
+            <strong>影棚静物</strong>
+            <span>EV9.4 · 5200K</span>
+          </button>
+          <button type="button" class="webcam-btn" id="btn-webcam">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6">
+              <rect x="1.5" y="4" width="9.5" height="8" rx="1.6"/>
+              <path d="M11 6.5l3.5-2v7L11 9.5"/>
+            </svg>
+            <span id="webcam-label">启用电脑摄像头实时测光</span>
+          </button>
+        </div>
+        <div class="ev-slider-row">
+          <div class="dock-title">
+            <span>环境亮度微调（模拟昼夜）</span>
+            <span id="ev-trim-label" style="font-family:var(--font-mono);">0.0 EV</span>
+          </div>
+          <input type="range" id="ev-trim-slider" min="-6" max="4" step="0.5" value="0" aria-label="环境亮度微调" />
+        </div>
+        <div class="scene-hint-banner" id="scene-hint-banner">试试点测光拖到人脸 vs 背后落日</div>
+      </div>
+
+      <!-- Hardware Controls & Quick Guide -->
+      <div class="dock-card">
+        <div class="dock-row">
+          <span>机械拨盘与快门音效</span>
+          <button type="button" class="toggle-pill active" id="btn-audio-toggle">已开启</button>
+        </div>
+        <ul class="hint-list">
+          <li><strong>侧边物理键可点</strong>：操作键切极简 / 音量+ 锁 AEL / 音量- 记录</li>
+          <li><strong>同屏 5 组等效条</strong>：轻点任意组合秒切光圈快门</li>
+          <li>点顶部齿轮开启 <strong>ND滤镜 / 胶片倒易律 / 机身限位 / 校准</strong></li>
+          <li>暗光 &lt; EV5 自动提示欠曝保护，键盘支持 <code>Space</code> / <code>Enter</code> / <code>Z</code></li>
+        </ul>
+      </div>
+    </aside>
+  </main>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
