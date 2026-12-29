@@ -893,7 +893,7 @@ nonisolated struct TableFilm {
         // Physically punched 135 sprocket holes: 100% transparent cutout letting white LED lightbox shine through
         if !roll {
             let perf = layout.resolvedPerforation(filmID: item.recipe.filmStockID)
-            let count = layout.frame35 == .half ? 4 : 8
+            let count = layout.frame35 == .half ? 4 : (layout.frame35 == .panorama ? 14 : 8)
             for n in 0..<count {
                 let center = pitch / 2 + (Double(n) - (Double(count) - 1) / 2) * perf.pitch
                 for y in [3.407, across - 3.407] {

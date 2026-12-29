@@ -193,16 +193,20 @@ nonisolated struct FilmEdgeLayout: Codable, Equatable, Sendable {
     /// Deterministic read-only fallback for view getters that need defaults without generating a random seed.
     static let previewFallback: Self = newDefault(seed: 1)
     /// Nominal format gate along and across the film, in mm (carrier/easel/scan reference).
-    var nominalGateAlong: Double { format == .film35 ? (frame35 == .half ? 18 : 36) : rollFrame.along }
-    var nominalGateAcross: Double { format == .film35 ? (frame35 == .panorama ? 13 : 24) : 56 }
-    /// Physical 35 mm track width inside KS/BH sprockets (24 mm even when masked to 13 mm panorama).
+    /// Hasselblad XPan exposes a true 65 × 24 mm full-height panoramic frame across 35 mm film.
+    var nominalGateAlong: Double {
+        guard format == .film35 else { return rollFrame.along }
+        switch frame35 {
+        case .half: return 18
+        case .full: return 36
+        case .panorama: return 65
+        }
+    }
+    var nominalGateAcross: Double { format == .film35 ? 24 : 56 }
+    /// Physical 35 mm track width inside KS/BH sprockets (24 mm).
     var stripNominalAcross: Double { format == .film35 ? 24 : nominalGateAcross }
     /// Nominal carrier/easel/scanner frame width across the film (mm).
-    /// Standard 135 Panorama keeps the full 24 mm 135 frame (with 5.5 mm unexposed masks)
-    /// unless `panoramaCropped` is enabled.
-    var carrierNominalAcross: Double {
-        (format == .film35 && frame35 == .panorama && !panoramaCropped) ? 24 : nominalGateAcross
-    }
+    var carrierNominalAcross: Double { nominalGateAcross }
     /// Actual camera gate along and across the film, in mm.
     var gateAlong: Double { nominalGateAlong * apertureScale }
     var gateAcross: Double { nominalGateAcross * apertureScale }

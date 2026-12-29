@@ -1747,7 +1747,7 @@ struct BenchLayout {
         for item in items {
             let film = TableFilm(item, mode: mode)
             let spec = FactoryTape.transport(film.layout.frameChoice)
-            let maxCount = film.roll ? 2 : 3
+            let maxCount = (film.roll || film.layout.frame35 == .panorama) ? 2 : 3
             if linked, mode != .print, !film.sheet,
                let last = groups.last, let previous = last.frames.first,
                last.frames.count < maxCount, let a = item.edgeFrame, let b = previous.edgeFrame,

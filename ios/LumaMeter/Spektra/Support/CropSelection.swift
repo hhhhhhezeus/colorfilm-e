@@ -341,7 +341,7 @@ nonisolated enum CropAspect: String, CaseIterable, Identifiable, Codable, Sendab
         case .panorama135:
             String(
                 localized: "crop.aspect.panorama135",
-                defaultValue: "135 · Panorama 36×13 mm")
+                defaultValue: "135 · XPan 65×24 mm")
         case .fourteenEleven:
             String(localized: "crop.aspect.fourteenEleven", defaultValue: "11×14 · print")
         case .isoA4:
@@ -381,7 +381,7 @@ nonisolated enum CropAspect: String, CaseIterable, Identifiable, Codable, Sendab
         case .super8Camera: 5.79 / 4.01
         case .seventyFivePerf: 2.20
         case .imaxFifteenPerf: 1.43
-        case .panorama135: 36.0 / 13.0
+        case .panorama135: 65.0 / 24.0
         case .fourteenEleven: 14.0 / 11.0
         case .isoA4: 297.0 / 210.0
         }

@@ -75,6 +75,16 @@ nonisolated struct FilmEdgePrint: Sendable {
                 let x = (Double(i) + 0.5) * 61 - centre
                 if abs(x) < 65 { imprint("▸ " + String(i + 1), at: x, lower: true) }
             }
+        } else if layout.frame35 == .panorama {
+            // XPan 65 × 24 mm spans ~1.75 standard 135 frames (14 KS-1870 sprocket holes, 66.5 mm pitch).
+            let base = (serial * 2) % 36 + 1
+            let next = (base % 36) + 1
+            for (offset, n) in [(-19.0, base), (19.0, next)] {
+                imprint(name, at: offset - 2)
+                imprint(String(n), at: offset + 12)
+                imprint("▸ " + String(n), at: offset - 9.5, lower: true)
+                imprint(String(n) + "A", at: offset + 9.5, lower: true)
+            }
         } else {
             let half = layout.frame35 == .half
             let n = (half ? serial / 2 : serial) % 36 + 1
@@ -185,7 +195,8 @@ nonisolated final class FactoryTape: @unchecked Sendable {
     static func transport(_ choice: FilmEdgeLayout.FrameChoice) -> (pitch: Double, count: Int, roll: Bool) {
         switch choice {
         case .film35Half: (19,72,false)
-        case .film35Panorama, .film35Full: (38,36,false)
+        case .film35Full: (38,36,false)
+        case .film35Panorama: (66.5,20,false)
         case .roll645: (44.9,16,true)
         case .roll66: (59.4,12,true)
         case .roll67: (72.9,10,true)
