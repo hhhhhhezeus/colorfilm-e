@@ -10,6 +10,23 @@
 
 一款为 **iPhone** 打造的原生胶片摄影工作台，集 **硬件级测光表、81λ 光谱胶片相机、XDR HDR 观片台、全功能物理暗房与摄影手记** 于一体。采用 **SwiftUI + AVFoundation + Metal / CoreImage** 原生架构，并附带一套零依赖、可在浏览器直接实时体验的测光表交互原型（`preview/`）。
 
+## 真机界面
+
+<p align="center">
+  <img width="23%" src="docs/screenshots/light-meter.png" alt="测光表" />
+  <img width="23%" src="docs/screenshots/light-table.png" alt="观片台" />
+  <img width="23%" src="docs/screenshots/darkroom.png" alt="物理暗房" />
+  <img width="23%" src="docs/screenshots/film-journal.png" alt="摄影手记" />
+</p>
+<p align="center"><sub>测光表 · 观片台 · 暗房 · 摄影手记</sub></p>
+
+<p align="center">
+  <img width="90%" src="docs/screenshots/landscape-camera.png" alt="横屏胶片相机" />
+</p>
+<p align="center"><sub>横屏胶片相机</sub></p>
+
+**[下载最新 IPA，查看安装指南](https://github.com/hhhhhhezeus/colorfilm-e/releases/latest)**
+
 ---
 
 ## 81λ 物理光谱胶片管线与上游说明
