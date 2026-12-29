@@ -65,7 +65,7 @@ See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for complete attributions, 
 ## Project Layout
 
 ```text
-luma-meter/
+colorfilm-e/
 ├── LICENSE                         # GNU GPL v3.0 full text
 ├── THIRD_PARTY_NOTICES.md          # Upstream engine, profiles, math & audio credits
 ├── CONTRIBUTING.md                 # Contributor guide
@@ -88,7 +88,7 @@ luma-meter/
 
 ### Install via IPA (No Mac Required · Free Apple ID)
 
-Download `ColorFilm-E-v1.0.0.ipa` and its `.sha256` checksum from [**GitHub Releases (Latest)**](https://github.com/hhhhhhezeus/luma-meter/releases/latest) (unsigned **iOS 17.0+** `arm64` device build — not a simulator build):
+Download `ColorFilm-E-v1.0.0.ipa` and its `.sha256` checksum from [**GitHub Releases (Latest)**](https://github.com/hhhhhhezeus/colorfilm-e/releases/latest) (unsigned **iOS 17.0+** `arm64` device build — not a simulator build):
 
 1. Install [**Sideloadly**](https://sideloadly.io) on Windows or macOS (Windows users: install the direct Apple web versions of **iTunes** and **iCloud**, not the Microsoft Store versions).
 2. Connect your iPhone via USB, drag `ColorFilm-E-v*.ipa` into Sideloadly, enter your free Apple ID, and click **Start** to sign and install (first setup takes ~5–15 minutes).

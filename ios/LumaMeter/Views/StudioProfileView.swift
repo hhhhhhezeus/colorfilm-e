@@ -298,7 +298,7 @@ private struct OpenSourceLicensesSheet: View {
                         Text("独立开源项目，程序与渲染引擎源码遵循 GNU General Public License v3.0 or later，按“现状”分发且不附带任何担保。")
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                        Link("https://github.com/hhhhhhezeus/luma-meter", destination: URL(string: "https://github.com/hhhhhhezeus/luma-meter")!)
+                        Link("https://github.com/hhhhhhezeus/colorfilm-e", destination: URL(string: "https://github.com/hhhhhhezeus/colorfilm-e")!)
                             .font(.caption)
                     }
                     .padding(.vertical, 2)

@@ -71,7 +71,7 @@ Linear RGB
 ## 目录结构
 
 ```text
-luma-meter/
+colorfilm-e/
 ├── LICENSE                         # GNU GPL v3.0 协议全文
 ├── THIRD_PARTY_NOTICES.md          # 上游引擎、光谱数据、算法与音频版权声明
 ├── CONTRIBUTING.md                 # 贡献指南
@@ -105,7 +105,7 @@ luma-meter/
 
 ### 1. 直接下载 IPA 安装到 iPhone（无需 Mac · 普通免费 Apple ID）
 
-前往 [**GitHub Releases（最新版）**](https://github.com/hhhhhhezeus/luma-meter/releases/latest) 下载 `ColorFilm-E-v1.0.0.ipa` 与对应的 `.sha256` 校验文件（适用 **iOS 17.0+**、`arm64` 真机未签名版，**非模拟器版**）：
+前往 [**GitHub Releases（最新版）**](https://github.com/hhhhhhezeus/colorfilm-e/releases/latest) 下载 `ColorFilm-E-v1.0.0.ipa` 与对应的 `.sha256` 校验文件（适用 **iOS 17.0+**、`arm64` 真机未签名版，**非模拟器版**）：
 
 1. **安装签名工具**：下载并安装 [**Sideloadly**](https://sideloadly.io)（支持 Windows / macOS；Windows 用户请安装苹果官网版 **iTunes** 与 **iCloud**，勿用 Microsoft Store 版）。
 2. **连接并自签安装**：USB 连接 iPhone，将 `ColorFilm-E-v*.ipa` 拖入 Sideloadly，填入自己的普通免费 Apple ID，点击 **Start** 等待签名并安装（首次约 5–15 分钟）。
