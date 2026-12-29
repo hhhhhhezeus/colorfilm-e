@@ -10,6 +10,23 @@
 
 A native **iPhone** analog photography studio combining a **hardware-grade light meter, an 81-wavelength (`81λ`) spectral film camera, an XDR HDR light table, a physical darkroom, and a film journal**. Built with **SwiftUI + AVFoundation + Metal / CoreImage**, paired with a zero-dependency browser prototype (`preview/`).
 
+## iPhone screenshots
+
+<p align="center">
+  <img width="23%" src="docs/screenshots/light-meter.png" alt="Light meter" />
+  <img width="23%" src="docs/screenshots/light-table.png" alt="Light table" />
+  <img width="23%" src="docs/screenshots/darkroom.png" alt="Physical darkroom" />
+  <img width="23%" src="docs/screenshots/film-journal.png" alt="Film journal" />
+</p>
+<p align="center"><sub>Light meter · Light table · Darkroom · Film journal</sub></p>
+
+<p align="center">
+  <img width="90%" src="docs/screenshots/landscape-camera.png" alt="Landscape film camera" />
+</p>
+<p align="center"><sub>Landscape film camera</sub></p>
+
+**[Download the latest IPA and read the installation guide](https://github.com/hhhhhhezeus/colorfilm-e/releases/latest)**
+
 ---
 
 ## 81λ Spectral Film Pipeline & Upstream Attribution
