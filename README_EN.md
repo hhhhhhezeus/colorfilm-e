@@ -77,6 +77,7 @@ luma-meter/
     ├── project.yml                 # XcodeGen spec (iOS 17+, scheme: ColorFilm E)
     ├── Package.swift               # SwiftPM core package (standalone swift test)
     ├── setup-mac.sh                # Runs swift test & generates LumaMeter.xcodeproj
+    ├── build-ipa.sh                # Builds unsigned arm64 Release IPA + SHA-256
     ├── LumaMeter/                  # Models, Engine, Views, Spektra, Audio, Assets
     └── Tests/                      # Unit tests (42 passing)
 ```
@@ -84,6 +85,30 @@ luma-meter/
 ---
 
 ## Getting Started
+
+### Install via IPA (No Mac Required · Free Apple ID)
+
+Download `ColorFilm-E-v1.0.0.ipa` and its `.sha256` checksum from [**GitHub Releases (Latest)**](https://github.com/hhhhhhezeus/luma-meter/releases/latest) (unsigned **iOS 17.0+** `arm64` device build — not a simulator build):
+
+1. Install [**Sideloadly**](https://sideloadly.io) on Windows or macOS (Windows users: install the direct Apple web versions of **iTunes** and **iCloud**, not the Microsoft Store versions).
+2. Connect your iPhone via USB, drag `ColorFilm-E-v*.ipa` into Sideloadly, enter your free Apple ID, and click **Start** to sign and install (first setup takes ~5–15 minutes).
+3. On your iPhone:
+   - Enable **Settings → Privacy & Security → Developer Mode** (reboot when prompted).
+   - Trust your developer certificate under **Settings → General → VPN & Device Management**.
+   - Launch **ColorFilm E** and grant Camera & Photos permissions.
+4. Free Apple ID signatures expire every 7 days (up to 3 sideloaded apps per account). Sideloadly supports automatic background Wi-Fi refresh; **AltStore** and **SideStore** also work.
+
+Optional checksum verification:
+
+```bash
+# macOS / Linux
+shasum -a 256 -c ColorFilm-E-v1.0.0.ipa.sha256
+```
+
+```powershell
+# Windows PowerShell
+Get-FileHash .\ColorFilm-E-v1.0.0.ipa -Algorithm SHA256
+```
 
 ### Run Core Unit Tests (SwiftPM)
 
@@ -103,7 +128,13 @@ open ios/LumaMeter.xcodeproj
 2. Under **Signing & Capabilities**, choose your own Apple ID **Team** (a free personal account works) and update the Bundle Identifier if needed.
 3. Press `Cmd + R`, then trust the developer certificate on iPhone under **Settings → General → VPN & Device Management**.
 
-> Note: The project folder and Swift module name remain `LumaMeter` to preserve local data compatibility. Generated `ios/*.xcodeproj` and `ios/.team_id` are git-ignored so personal signing IDs are never committed.
+To build an unsigned `arm64` Release IPA locally with SHA-256 verification:
+
+```bash
+bash ios/build-ipa.sh
+```
+
+> Note: The project folder and Swift module name remain `LumaMeter` to preserve local data compatibility. Generated `ios/*.xcodeproj`, `ios/.team_id`, `dist/`, and `*.ipa` artifacts are git-ignored so personal signing IDs and binaries are never committed.
 
 ### Browser Prototype (Zero Dependencies)
 

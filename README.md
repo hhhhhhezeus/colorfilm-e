@@ -87,6 +87,7 @@ luma-meter/
     ├── project.yml                 # XcodeGen 工程描述（iOS 17+，Scheme: ColorFilm E）
     ├── Package.swift               # SwiftPM 核心计算包（可独立运行 swift test）
     ├── setup-mac.sh                # 一键运行单测并生成 LumaMeter.xcodeproj
+    ├── build-ipa.sh                # 一键编译未签名真机 Release arm64 IPA 并生成 SHA-256
     ├── LumaMeter/
     │   ├── Assets.xcassets/        # 应用图标与资源
     │   ├── Audio/                  # 5 套真实机械快门与过片音效 (.m4a) + AUDIO_CREDITS.txt
@@ -102,7 +103,31 @@ luma-meter/
 
 ## 快速开始
 
-### 1. 运行核心算法单元测试（SwiftPM）
+### 1. 直接下载 IPA 安装到 iPhone（无需 Mac · 普通免费 Apple ID）
+
+前往 [**GitHub Releases（最新版）**](https://github.com/hhhhhhezeus/luma-meter/releases/latest) 下载 `ColorFilm-E-v1.0.0.ipa` 与对应的 `.sha256` 校验文件（适用 **iOS 17.0+**、`arm64` 真机未签名版，**非模拟器版**）：
+
+1. **安装签名工具**：下载并安装 [**Sideloadly**](https://sideloadly.io)（支持 Windows / macOS；Windows 用户请安装苹果官网版 **iTunes** 与 **iCloud**，勿用 Microsoft Store 版）。
+2. **连接并自签安装**：USB 连接 iPhone，将 `ColorFilm-E-v*.ipa` 拖入 Sideloadly，填入自己的普通免费 Apple ID，点击 **Start** 等待签名并安装（首次约 5–15 分钟）。
+3. **开启开发者模式并信任证书**：
+   - **设置 → 隐私与安全性 → 开发者模式** → 开启并按提示重启手机；
+   - **设置 → 通用 → VPN 与设备管理** → 信任你的 Apple ID 开发者证书；
+   - 打开 **ColorFilm E**，按提示授权相机与相册权限即可使用。
+4. **7 天自动续签**：免费 Apple ID 签名有效期为 7 天（同一账号同时最多保留 3 个自签 App），Sideloadly 支持电脑开机时通过 Wi-Fi 后台自动续签；也兼容 **AltStore / SideStore**。
+
+可选：核验下载包完整性（SHA-256）：
+
+```bash
+# macOS / Linux
+shasum -a 256 -c ColorFilm-E-v1.0.0.ipa.sha256
+```
+
+```powershell
+# Windows PowerShell
+Get-FileHash .\ColorFilm-E-v1.0.0.ipa -Algorithm SHA256
+```
+
+### 2. 运行核心算法单元测试（SwiftPM）
 
 ```bash
 cd ios
@@ -111,7 +136,7 @@ swift test
 
 > 包含测光算法、Zone 系统、倒易律曲线、光学景深、画幅传感器覆盖率、片匣计数与节日日期判定等 **42 项单元测试**。
 
-### 2. 在 Mac 上构建并安装到 iPhone（Xcode）
+### 3. 在 Mac 上构建并安装到 iPhone（Xcode）
 
 环境要求：macOS、Xcode 16+（iOS 17+ SDK）、[XcodeGen](https://github.com/yonaskolb/XcodeGen)（脚本可自动安装）。
 
@@ -128,9 +153,15 @@ open ios/LumaMeter.xcodeproj
 2. 在 Target 的 **Signing & Capabilities** 中，将 **Team** 切换为你自己的 Apple ID（免费个人账号即可真机调试），如有 Bundle ID 冲突可改为你自己的唯一标识（如 `com.yourname.colorfilme`）。
 3. 按 `Cmd + R` 运行；首次在 iPhone 上安装需前往 **设置 → 通用 → VPN 与设备管理** 信任开发者证书。
 
-> 提示：工程目录和模块名沿用 `LumaMeter` 以兼容旧版数据迁移；本仓库已通过 `.gitignore` 排除 `ios/*.xcodeproj`、`ios/.team_id` 等本地签名文件，请勿将个人签名信息提交到公开分支。
+如需自行打包未签名的真机 Release `arm64` IPA 及 SHA-256 校验文件，可直接运行：
 
-### 3. 浏览器交互预览（零依赖，无需 Xcode）
+```bash
+bash ios/build-ipa.sh
+```
+
+> 提示：工程目录和模块名沿用 `LumaMeter` 以兼容旧版数据迁移；本仓库已通过 `.gitignore` 排除 `ios/*.xcodeproj`、`ios/.team_id`、`dist/`、`*.ipa` 等本地签名与构建产物，请勿将个人签名信息提交到公开分支。
+
+### 4. 浏览器交互预览（零依赖，无需 Xcode）
 
 ```bash
 # 运行预览端光学测试
