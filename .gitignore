@@ -12,3 +12,6 @@ xcuserdata/
 *.xcarchive
 *.log
 .relay/
+dist/
+*.ipa
+*.ipa.sha256
