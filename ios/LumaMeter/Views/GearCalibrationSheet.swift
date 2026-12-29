@@ -7,6 +7,8 @@ struct GearCalibrationSheet: View {
     @Binding var filmProfile: FilmReciprocityProfile
     @Binding var filterPreset: FilterPreset
     @Binding var calibrationEV: Double
+    var activeStockID: String? = nil
+    var activeStockTitle: String? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var refEVText: String = ""
 
@@ -28,6 +30,27 @@ struct GearCalibrationSheet: View {
 
                     // Film Stock Reciprocity Failure
                     groupCard(title: "胶片倒易律失效修正", trailing: filmProfile.note) {
+                        if let stockID = activeStockID, let stockTitle = activeStockTitle {
+                            let recommended = FilmReciprocityProfile.recommended(forStockID: stockID)
+                            let matched = filmProfile == recommended
+                            Button {
+                                filmProfile = recommended
+                                HapticsEngine.shared.latch(locked: true)
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: matched ? "checkmark.circle.fill" : "wand.and.stars")
+                                        .font(.system(size: 11, weight: .bold))
+                                    Text(matched ? "已匹配当前胶卷 \(stockTitle)（\(recommended.shortName)）" : "一键匹配 \(stockTitle) → \(recommended.shortName)")
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .lineLimit(1)
+                                }
+                                .foregroundColor(matched ? palette.accent : BrandColor.obsidian)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 30)
+                                .background(matched ? palette.accentSoft : BrandColor.amber, in: RoundedRectangle(cornerRadius: 8))
+                            }
+                            .buttonStyle(.plain)
+                        }
                         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
                             ForEach(FilmReciprocityProfile.allCases) { film in
                                 selectChip(title: film.shortName, sub: film.note, active: filmProfile == film) {

@@ -1,0 +1,7 @@
+colorfilm E for iOS — Light table adaptations
+The original edgeTapes.bin is from the user-supplied SpektraLab / COLORFILM E 1.0.0-beta.4 desktop light table.
+Source path desktop/src/lighttable/edgeTapes.bin. File preserved unchanged.
+The iOS port adapts edgePrint.ts, edgeTapesCodec.ts, stocks.ts, Film.tsx, Bench.tsx and bench.css
+for native SwiftUI, Core Graphics and Metal. It uses the stock data, transmission curve,
+light settings and strip geometry. The light table is a simulation, not a film scan.
+Original work by Hanze Qiu and SpektraLab contributors. See adjacent licenses and notices.

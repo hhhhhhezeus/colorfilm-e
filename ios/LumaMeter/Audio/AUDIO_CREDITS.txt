@@ -1,0 +1,40 @@
+1. hasselblad_shutter.m4a and hasselblad_wind.m4a
+   Adapted from "hasselblad 500cm shutter.wav" by tim.kahn, with the cooperation
+   of Blue Moon Camera and Machine.
+   Source: https://freesound.org/people/tim.kahn/sounds/155758/
+   License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+   https://creativecommons.org/licenses/by/4.0/
+   Changes: edited the release and hand crank into separate cues, shortened pauses,
+   filtered and balanced transients, faded and encoded to mono AAC.
+
+2. leica_m3_shutter.m4a and leica_m3_wind.m4a
+   Adapted from "Leica M3 Shutter sound" by petrich0r.
+   Source: https://freesound.org/people/petrich0r/sounds/683763/
+   License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+   https://creativecommons.org/licenses/by/4.0/
+   Changes: sliced cloth shutter release (1.56s-1.72s) and advance lever stroke
+   (3.36s-4.00s), normalized peaks, added short fades, encoded to mono AAC 96 kbps.
+
+3. nikon_fm2_shutter.m4a and nikon_fm2_wind.m4a
+   Adapted from "Nikon FM2 a.wav" by hmilleo.
+   Source: https://freesound.org/people/hmilleo/sounds/412542/
+   License: Creative Commons Zero (CC0 1.0 Public Domain Dedication)
+   https://creativecommons.org/publicdomain/zero/1.0/
+   Changes: sliced 1982 Nikon FM2 shutter slap (2.38s-2.66s) and cocking/advance cue
+   (0.75s-1.48s), normalized peaks, added short fades, encoded to mono AAC 96 kbps.
+
+4. rollei_shutter.m4a and rollei_wind.m4a
+   - rollei_shutter.m4a adapted from "Rolleiflex 02a.wav" by hmilleo.
+     Source: https://freesound.org/people/hmilleo/sounds/404845/ (CC0 1.0)
+   - rollei_wind.m4a adapted from "shutter, camera_shutter, photo, rolleiflex" by treesound1951.
+     Source: https://freesound.org/people/treesound1951/sounds/784844/ (CC0 1.0)
+   Changes: sliced Rolleiflex leaf shutter (2.32s-2.49s) and film wind (1.39s-1.92s),
+   normalized peaks, added short fades, encoded to mono AAC 96 kbps.
+
+5. contax_shutter.m4a and contax_wind.m4a
+   - contax_shutter.m4a adapted from "analog camera wind and shutter click #2" by jgrzinich.
+     Source: https://freesound.org/people/jgrzinich/sounds/170139/ (CC0 1.0)
+   - contax_wind.m4a adapted from "35mm SLR camera shutter and wind.wav" by Pantax.
+     Source: https://freesound.org/people/Pantax/sounds/702415/ (CC BY 4.0)
+   Changes: sliced analog 35mm release (2.62s-2.86s) and advance wind (0.74s-1.50s),
+   normalized peaks, added short fades, encoded to mono AAC 96 kbps.

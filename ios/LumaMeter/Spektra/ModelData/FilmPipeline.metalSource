@@ -1,0 +1,901 @@
+// Photochemical image graph composed from verified spektrafilm 3bb2c2d stages. GPLv3.
+// Compiled after ColorPipeline, Spatial, Grain and Diffusion shader resources.
+// Nominal KS-1870 geometry from SMPTE ST 139:2003. Geometry is shared with the CPU oracle.
+// Distress fields mirror FilmEdgeGeometry (Models/FilmEdgeLayout.swift) hash-for-hash.
+// e[0] size/pitch/portrait, e[1] gate, e[2] holes (perforated, centre, KS radius, scratches-in-image),
+// e[3] bulge/erosion + tilt, e[4] seed/stock/wear, e[5] carrier (roughness, tail, open half along/across),
+// e[6] fog/leak, e[7..8] leak frame + dust/scratches, e[9] leak light + carrier wave, e[10] source holes,
+// e[11] carrier corner + destination KS,
+// e[12] hole variation/perforation leak + leak kind/shape, e[13] fog light + carrier reflection,
+// e[14] carrier blur/detail + streak direction, e[15] rim core light + carrier tail width,
+// e[16] easel opening offset (enlarger print, canvas mm) + hole registration (z) + burn texture (w),
+// e[17..64] 16 scratches, e[65] neutral exposure (xyz) + warmth (w).
+inline uint fe_hash(uint x){x^=x>>16;x*=0x7feb352du;x^=x>>15;x*=0x846ca68bu;x^=x>>16;return x;}
+inline uint fe_hash2(int i,int j,uint s){return fe_hash((as_type<uint>(i)*0x8da6b343u)^fe_hash((as_type<uint>(j)*0xd8163841u)^s));}
+inline float fe_unit(uint h){return float(h>>8)*(1.0f/16777216.0f);}
+inline float fe_value(float x,float y,uint s){
+    float fx=floor(x),fy=floor(y),tx=x-fx,ty=y-fy;
+    float ux=tx*tx*(3-2*tx),uy=ty*ty*(3-2*ty);int ix=int(fx),iy=int(fy);
+    float a=fe_unit(fe_hash2(ix,iy,s)),b=fe_unit(fe_hash2(ix+1,iy,s));
+    float c=fe_unit(fe_hash2(ix,iy+1,s)),d=fe_unit(fe_hash2(ix+1,iy+1,s));
+    return ((a+(b-a)*ux)*(1-uy)+(c+(d-c)*ux)*uy)*2-1;
+}
+inline float fe_value1(float x,uint s){
+    float fx=floor(x),tx=x-fx,ux=tx*tx*(3-2*tx);int ix=int(fx);
+    float a=fe_unit(fe_hash2(ix,0,s)),b=fe_unit(fe_hash2(ix+1,0,s));
+    return (a+(b-a)*ux)*2-1;
+}
+inline float fe_fast_sigmoid(float x){
+    float c=clamp(x,-16.0f,16.0f),u=abs(c)*0.25f;
+    float q=1+u*(1+u*(0.5f+u*0.16666667f));
+    float q2=q*q,e=q2*q2;
+    return c>=0?1/(1+e):e/(1+e);
+}
+// The gate's and the easel blades' shared wear profile (FilmEdgeNoise.wear).
+inline float fe_wear(float2 s,uint broad,uint fine){return 0.65f*fe_value(s.x/0.9f,s.y/0.9f,broad)+0.35f*fe_value(s.x/0.16f,s.y/0.16f,fine);}
+inline float fe_penumbra(float d,float r){float u=clamp(d/max(r,1e-9f),-1.0f,1.0f);return 0.5f-(asin(u)+u*sqrt(max(1-u*u,0.0f)))/M_PI_F;}
+inline float fe_box(float2 p,float2 h,float r){float2 q=abs(p)-(h-r);return length(max(q,float2(0)))+min(max(q.x,q.y),0.0f)-r;}
+inline uint fe_seed(constant float4 *e,uint stream){uint seed=uint(e[4].x)|(uint(e[4].y)<<16);return fe_hash(seed^(stream*0x9e3779b9u));}
+inline float2 fe_canvas(float2 px,constant float4 *e){return (px-e[0].xy*0.5f)*e[0].z;}
+inline float2 fe_film(float2 px,constant float4 *e){float2 c=fe_canvas(px,e);return float2(e[3].z*c.x+e[3].w*c.y,-e[3].w*c.x+e[3].z*c.y);}
+inline float2 fe_strip(float2 f,constant float4 *e){return e[0].w!=0?float2(f.y,-f.x):f;}
+inline float fe_pixel_radius(constant float4 *e){return 0.56f*e[0].z;}
+struct FeHole{int index;int side;float local;float t;float distance;};
+inline float fe_hole_distance(float local,float t,constant float4 *e,float4 k){
+    if(k.x!=0)return max(abs(local)-k.z,length(float2(local,t))-k.w);
+    float r=e[2].z;float2 q=float2(abs(local),abs(t))-(float2(k.z,k.w)-r);
+    return length(max(q,float2(0)))+min(max(q.x,q.y),0.0f)-r;
+}
+inline FeHole fe_hole(float2 mm,constant float4 *e,float4 k){
+    FeHole h;float kk=floor(mm.x/k.y);h.index=int(kk);h.side=mm.y<0?-1:1;
+    h.local=mm.x-(kk+0.5f)*k.y;h.t=abs(mm.y)-e[2].y;h.distance=fe_hole_distance(h.local,h.t,e,k);return h;
+}
+// Punch tolerance: per-hole position/size offsets and a faint edge texture (hole variation).
+inline FeHole fe_jitter(FeHole h,constant float4 *e,float4 k){
+    float v=e[12].x;uint s=fe_seed(e,40);uint r=fe_hash2(h.index,h.side,s);
+    r=fe_hash(r);float da=0.012f*v*(fe_unit(r)*2-1);
+    r=fe_hash(r);float dt=0.01f*v*(fe_unit(r)*2-1);
+    r=fe_hash(r);float grow=0.008f*v*(fe_unit(r)*2-1);
+    FeHole o=h;o.local=h.local-da;o.t=h.t-dt;
+    float pr=fe_pixel_radius(e),rw=1/(1+(pr/0.045f)*(pr/0.045f));
+    float rough=0.003f*v*rw*fe_value(o.local/0.045f+float(h.index)*3.7f,o.t/0.045f+float(h.side)*11.1f,s);
+    o.distance=fe_hole_distance(o.local,o.t,e,k)-grow+rough;return o;
+}
+inline float edge_support(float2 origin, constant float4 *e, bool destination=false) {
+    if(e[2].x<=0)return 1;
+    float4 k=destination?float4(0,e[11].yzw):e[10];bool vary=!destination&&e[12].x>0;
+    // Most pixels are far from the two perforation bands.
+    float across=fe_strip(fe_film(origin+0.5f,e),e).y;
+    if(abs(abs(across)-e[2].y)>k.w+e[0].z*1.5f+0.25f)return 1;
+    float sub=length(float2(0.012f,0.22f*e[0].z)),covered=0;
+    for(uint y=0;y<4;++y)for(uint x=0;x<4;++x){
+        float2 m=fe_strip(fe_film(origin+(float2(x,y)+0.5f)/4,e),e);if(!destination)m.x+=e[16].z;
+        FeHole h=fe_hole(m,e,k);
+        if(vary&&abs(h.distance)<0.1f)h=fe_jitter(h,e,k);
+        covered+=clamp((h.distance+sub)/(2*sub),0.0f,1.0f);
+    }
+    return covered/16;
+}
+// Light piped in through the cut hole wall: soft C1 two-sided optical rim around each hole.
+inline float2 edge_hole_rim(float a,float t,constant float4 *e){
+    float pr=fe_pixel_radius(e);
+    FeHole raw=fe_hole(float2(a+e[16].z,t),e,e[10]);
+    float inWidth=length(float2(0.028f,1.45f*pr)),coreWidth=length(float2(0.044f,1.55f*pr)),haloWidth=length(float2(0.095f,1.65f*pr));
+    float peakPos=0.012f,maxIn=5.3f*inWidth,maxOut=peakPos+4.8f*haloWidth;
+    if(!(raw.distance>peakPos-maxIn-0.03f&&raw.distance<maxOut+0.03f))return float2(0);
+    FeHole h=fe_jitter(raw,e,e[10]);
+    float s=h.distance-peakPos;
+    if(!(s>-maxIn&&s<4.8f*haloWidth))return float2(0);
+    float v=e[12].x,strength=0.35f+0.65f*fe_unit(fe_hash2(h.index,h.side,fe_seed(e,47)));
+    float t0=clamp((-h.t/e[10].w-0.35f)/0.55f,0.0f,1.0f),toward=t0*t0*(3-2*t0),side=0.30f+1.70f*toward;
+    float wStreak=1/(1+(pr/0.22f)*(pr/0.22f));
+    float mod=0.68f+0.32f*wStreak*fe_value1(h.local/0.38f+float(h.index)*3.1f+float(h.side)*5.7f,fe_seed(e,48));
+    float envCore,envHalo;
+    if(s<0){
+        float uc=-s/inWidth,uh=-s/(1.15f*inWidth);
+        envCore=exp(-0.5f*uc*uc);
+        envHalo=exp(-0.5f*uh*uh);
+    } else {
+        float uc=s/coreWidth,uh=s/haloWidth;
+        envCore=exp(-0.5f*uc*uc)/(1+0.35f*uc*uc);
+        envHalo=exp(-0.5f*uh*uh)/(1+0.35f*uh*uh);
+    }
+    float halo=2.4f*v*strength*side*mod*envHalo*(0.1272f/(1.15f*inWidth+haloWidth));
+    float core=5.2f*v*strength*toward*mod*envCore*(0.072f/(inWidth+coreWidth));
+    return float2(halo,core);
+}
+// Gate outline in strip coordinates; film bulge (> 0) or dip (< 0) bows the edges up to ~0.22/0.15 mm.
+inline float fe_gate_distance(float2 f,constant float4 *e){
+    float2 st=fe_strip(f,e);
+    float ha=e[0].w!=0?e[1].y:e[1].x,ht=e[0].w!=0?e[1].x:e[1].y;
+    float ua=clamp(st.x/ha,-1.0f,1.0f),ut=clamp(st.y/ht,-1.0f,1.0f),b=e[3].x;
+    ha+=0.15f*b*(1-ut*ut);ht+=0.22f*b*(1-ua*ua);
+    float d=fe_box(st,float2(ha,ht),abs(e[1].z));
+    if(e[1].z<0){
+        // Hasselblad V notches: two small triangles of open gate on the left strip edge.
+        float u=-(st.x+ha),depth=0.34f,hw=0.42f,slope=sqrt(depth*depth+hw*hw);
+        for(int k=0;k<2;++k){
+            float v=abs(st.y-(k==0?-2.7f:2.4f));
+            d=min(d,max((v*depth+u*hw-hw*depth)/slope,max(-u-0.3f,u-0.26f)));
+        }
+    }
+    return d;
+}
+inline float edge_gate(float2 px,constant float4 *e){
+    float2 f=fe_film(px,e);
+    float base=fe_gate_distance(f,e);
+    float pr=fe_pixel_radius(e),r=sqrt(e[1].w*e[1].w+pr*pr),wear=e[4].w,shift=e[3].y!=0?r+wear:0;
+    if(base+shift< -(r+wear))return 1;
+    if(base+shift>r+wear)return 0;
+    float d=base;
+    if(wear>0){float2 s=fe_strip(f,e);d+=wear*fe_wear(s,fe_seed(e,1),fe_seed(e,2));}
+    return e[3].y!=0?fe_penumbra(d+shift,pr):fe_penumbra(d,r);
+}
+inline float3 edge_burn(float2 f,constant float4 *e){
+    float size=e[6].w,tex=e[16].w,pr=fe_pixel_radius(e);
+    if(size<-50.0f)return float3(0);
+    float2 dvec=f-e[7].xy;
+    float depth=dot(dvec,e[7].zw);
+    float strength=e[6].z*(0.35f+0.65f*e[6].z),peak=160.0f*strength;
+    if(depth>=size+3.4f)return float3(0);
+    if(depth<=size-3.6f)return float3(peak);
+    float2 st=fe_strip(f,e),sn=fe_strip(e[7].zw,e);
+    float axial=dot(st,sn),u=st.x*sn.y-st.y*sn.x;
+    uint s=fe_seed(e,4);
+    float wMed=1/(1+(pr/0.18f)*(pr/0.18f)),wFine=1/(1+(pr/0.085f)*(pr/0.085f));
+    float bow=(0.22f+0.42f*tex)*fe_value1(u/11.0f,s)+(0.09f+0.24f*tex)*fe_value1(u/3.6f,s^0x13579bdfu);
+    float clump=0.5f+0.5f*fe_value1(u/1.15f,s^0x2468ace1u);
+    float cloud=wMed*fe_value(axial/1.10f,u/1.45f,s^0x55aa55aau);
+    float wisp=wFine*fe_value(axial/0.48f,u/0.42f,s^0x6c8e9cf5u);
+    float tuft=wMed*clump+0.35f*cloud+0.22f*tex*wisp;
+    float front=size+bow+(0.08f+0.48f*tex)*(tuft-0.5f),delta=depth-front;
+    float outRamp=clamp((size+3.4f-depth)/0.95f,0.0f,1.0f),window=outRamp*outRamp;
+    float inRamp=clamp((size-2.65f-depth)/0.95f,0.0f,1.0f),inBlend=inRamp*inRamp;
+    float w=clamp(e[65].w,-1.0f,1.0f),warm=max(w,0.0f),cool=max(-w,0.0f);
+    float plush=clamp(0.5f+0.5f*cloud+0.35f*(clump-0.5f),0.0f,1.0f);
+    float plushReach=(0.40f+0.60f*tex)*(0.45f+0.55f*plush);
+    float reachR=warm*(0.64f+0.66f*plushReach),reachG=(warm+cool)*(0.28f+0.36f*plushReach),reachB=cool*(0.64f+0.66f*plushReach);
+    float wR=length(float2(0.13f+0.16f*warm+0.10f*tex,1.25f*pr));
+    float wG=length(float2(0.13f+0.08f*tex,1.15f*pr));
+    float wB=length(float2(0.11f+0.14f*cool+0.08f*tex,1.15f*pr));
+    float denom=max(peak,1e-9f);
+    float baseR=peak*fe_fast_sigmoid((delta-reachR)/wR);
+    float tailR=warm*(8.0f*strength)*(1-baseR/denom)*fe_fast_sigmoid((delta-reachR*1.38f)/(wR*1.55f));
+    float cR=baseR+tailR;
+    float cG=peak*fe_fast_sigmoid((delta-reachG)/wG);
+    float baseB=peak*fe_fast_sigmoid((delta-reachB)/wB);
+    float tailB=cool*(8.0f*strength)*(1-baseB/denom)*fe_fast_sigmoid((delta-reachB*1.38f)/(wB*1.55f));
+    float cB=baseB+tailB;
+    float3 raw=float3(cR,cG,cB)*window;
+    return raw+(float3(peak)-raw)*inBlend;
+}
+inline float edge_leak_field(float2 f,constant float4 *e){
+    float size=e[6].w;float2 v=f-e[7].xy;
+    float depth=max(0.0f,dot(v,e[7].zw)),lateral=v.x*e[7].w-v.y*e[7].z;
+    float n=fe_value(f.x/(0.6f*size),f.y/(0.6f*size),fe_seed(e,4));
+    int shape=int(e[12].w);
+    if(shape==3)return edge_burn(f,e).x/6;
+    if(shape==0){
+        float lobeA=exp(-lateral*lateral/(2*pow(1.4f*size,2.0f)));
+        float shifted=lateral-e[8].x*size,lobeB=exp(-shifted*shifted/(2*pow(0.7f*size,2.0f)));
+        return exp(-depth/size)*(lobeA+e[8].y*lobeB)*(0.75f+0.25f*n);
+    }
+    if(shape==1){
+        float2 dir=e[14].zw;float along=max(0.0f,dot(v,dir)),across=v.x*dir.y-v.y*dir.x;
+        float core=exp(-across*across/(2*pow(0.22f*size,2.0f)));
+        float shifted=across-e[8].x*0.9f*size,echo=e[8].y*0.5f*exp(-shifted*shifted/(2*pow(0.12f*size,2.0f)));
+        return exp(-along/(3.5f*size))*(core+echo)*(0.7f+0.3f*n);
+    }
+    float broad=exp(-lateral*lateral/(2*pow(3*size,2.0f)));
+    float band=0.8f+0.2f*fe_value(lateral/(1.5f*size),0.5f,fe_seed(e,4));
+    return exp(-depth/(2.2f*size))*broad*band;
+}
+inline float edge_perforation_fog(float a,float t,constant float4 *e){
+    float4 k=e[10];float leak=e[12].y;int side=t<0?-1:1;int k0=int(floor(a/k.y));uint s=fe_seed(e,41);float total=0;
+    for(int dk=-1;dk<=1;++dk){
+        int kk=k0+dk;uint h0=fe_hash2(kk,side,s);
+        float active=clamp((leak*0.85f-fe_unit(h0))/0.12f,0.0f,1.0f);if(active<=0)continue;
+        uint h1=fe_hash(h0),h2=fe_hash(h1),h3=fe_hash(h2),h4=fe_hash(h3);
+        float centerA=(float(kk)+0.5f)*k.y+(fe_unit(h1)-0.5f)*0.6f*k.y,inward=0.3f+1.2f*fe_unit(h2);
+        float local=a-centerA,tt=abs(t)-(e[2].y-inward),soft=0.12f+0.35f*fe_unit(h3),r=soft*(tt<0?1.8f:1.0f);
+        total+=active*(0.4f+0.6f*fe_unit(h4))*fe_penumbra(fe_hole_distance(local,tt,e,k),r);
+    }
+    return 1.5f*leak*leak*total;
+}
+// (front, back, fog, rim core) exposure relative to mid grey, plus full-strip burn.
+inline float4 edge_exposure(float2 px,constant float4 *e,thread float3 &burn){
+    float2 f=fe_film(px,e),s=fe_strip(f,e);float4 ex=float4(0);burn=float3(0);
+    if(e[6].x>0){
+        float dPos=max(0.0f,e[4].z-s.y),dNeg=max(0.0f,e[4].z+s.y);
+        uint fs=fe_seed(e,3);
+        float nPos=fe_value(s.x/6,3.5f,fs),nNeg=fe_value(s.x/6,-3.5f,fs);
+        float fogPos=exp(-dPos/e[6].y)*(0.6f+0.4f*nPos);
+        float fogNeg=exp(-dNeg/e[6].y)*(0.6f+0.4f*nNeg);
+        ex.z+=6*e[6].x*e[6].x*(fogPos+fogNeg);
+    }
+    if(e[12].y>0&&e[2].x!=0)ex.z+=edge_perforation_fog(s.x,s.y,e);
+    if(e[12].x>0&&e[2].x>0){float2 rim=edge_hole_rim(s.x,s.y,e);ex.z+=rim.x;ex.w+=rim.y;}
+    if(e[6].z>0){
+        if(int(e[12].w)==3){
+            burn=edge_burn(f,e);
+        } else {
+            float v=6*e[6].z*e[6].z*edge_leak_field(f,e);
+            if(e[12].z!=0)ex.x=v;else ex.y=v;
+        }
+    }
+    return ex;
+}
+inline float edge_carrier_distance(float2 px,constant float4 *e){
+    float2 c=fe_canvas(px,e)-e[16].xy;float pr=fe_pixel_radius(e);
+    float2 opening=e[0].w!=0?e[5].wz:e[5].zw;
+    float2 s=fe_strip(c,e);float scale=1.2f;
+    float base=fe_box(c,opening,e[11].x)+e[9].w*fe_value(s.x/11,s.y/11,fe_seed(e,52));float amplitude=e[5].x;
+    if(amplitude<=0||base<= -(amplitude*1.6f+pr+e[14].x))return base;
+    // Easel blades (e[15].w < 0): the gate's wear profile, centred on the blade's line.
+    if(e[15].w<0)return base+amplitude*fe_wear(s,fe_seed(e,54),fe_seed(e,55));
+    float broad=0.5f+0.5f*(0.85f*fe_value(s.x/scale,s.y/scale,fe_seed(e,6))+0.15f*fe_value(s.x/(0.2f*scale),s.y/(0.2f*scale),fe_seed(e,7)));
+    float n=fe_value(s.x/(0.35f*scale),s.y/(0.35f*scale),fe_seed(e,8));
+    float notch=clamp((n-0.6f)/0.3f,0.0f,1.0f);
+    return base+amplitude*(broad+0.5f*notch*notch*(3-2*notch));
+}
+// Lint on the holder edge: hairs rooted under it, reaching into the opening, in silhouette.
+inline float edge_fibres(float2 c,constant float4 *e){
+    float detail=e[14].y;if(detail<=0)return 0;
+    bool alongUnlimited=e[5].z>1e3f,acrossUnlimited=e[5].w>1e3f;
+    if(alongUnlimited&&acrossUnlimited)return 0;
+    float2 hs=e[0].w!=0?e[5].wz:e[5].zw;
+    float blur=max(fe_pixel_radius(e),0.5f*e[14].x),clearValue=1;uint seed=fe_seed(e,53);
+    float holderAlongHalf=e[66].x;
+    for(int k=0;k<6;++k){
+        uint h0=fe_hash2(k,0,seed);
+        if(fe_unit(h0)>=0.15f+0.85f*detail)continue;
+        uint h1=fe_hash(h0),h2=fe_hash(h1),h3=fe_hash(h2),h4=fe_hash(h3),h5=fe_hash(h4),h6=fe_hash(h5);
+        float u=fe_unit(h2)*2-1;float2 p,n;
+        if(alongUnlimited){
+            float a=u*holderAlongHalf,ht=e[5].w;uint side=h1&1u;
+            float t=side==0?-ht:ht,nt=side==0?1.0f:-1.0f;
+            if(e[0].w!=0){p=float2(-t,a);n=float2(-nt,0);}else{p=float2(a,t);n=float2(0,nt);}
+        } else {
+            uint side=h1&3u;
+            if(side==0){p=float2(u*hs.x,-hs.y);n=float2(0,1);}
+            else if(side==1){p=float2(u*hs.x,hs.y);n=float2(0,-1);}
+            else if(side==2){p=float2(-hs.x,u*hs.y);n=float2(1,0);}
+            else{p=float2(hs.x,u*hs.y);n=float2(-1,0);}
+        }
+        float size=fe_unit(h3),len=0.3f+1.8f*size*size;
+        float angle=(fe_unit(h4)-0.5f)*2,curl=(fe_unit(h5)-0.5f)*1.6f;
+        float cs=cos(angle),sn=sin(angle);float2 d=float2(cs*n.x-sn*n.y,sn*n.x+cs*n.y);
+        p-=0.15f*n;
+        float reach=1.32f*len+3*blur+0.05f;
+        if(abs(c.x-p.x)>=reach||abs(c.y-p.y)>=reach)continue;
+        float nearest=1e9f;float2 a=p;
+        for(int i=1;i<=8;++i){
+            float q=float(i)/8;
+            float2 b=p+float2(d.x*q-d.y*curl*q*q,d.y*q+d.x*curl*q*q)*len,s=b-a;
+            float w=clamp(dot(c-a,s)/max(dot(s,s),1e-12f),0.0f,1.0f);
+            nearest=min(nearest,length(c-a-w*s));a=b;
+        }
+        float width=0.008f+0.012f*fe_unit(h6),rr=max(width,0.9f*blur);
+        clearValue*=1-0.85f*(width/rr)*fe_penumbra(nearest-rr,blur);
+    }
+    return 1-clearValue;
+}
+// Defocused holder edge plus specks of light through its abraded edge.
+// Holder: crisp defocused core, a faint wide tail of scattered light, and abraded-edge specks.
+inline float edge_carrier(float2 px,constant float4 *e){
+    float d=edge_carrier_distance(px,e),r=max(e[14].x,fe_pixel_radius(e));
+    // e[15].w < 0: an opaque enlarger carrier; its scattered light is added by edge_halo.
+    if(e[15].w<0)return d< -r?1.0f:fe_penumbra(d,r);
+    float detail=e[14].y;
+    bool hasHolderFibres=detail>0&&!(e[5].z>1e3f&&e[5].w>1e3f);
+    if(!hasHolderFibres){
+        if(d< -r)return 1;
+    } else if(d< -2.4f){
+        return 1;
+    }
+    float2 cv=fe_canvas(px,e);
+    if(d< -r)return 1-edge_fibres(cv,e);
+    float open=fe_penumbra(d,r);
+    float pass=open+(1-open)*e[5].y*exp(-max(d,0.0f)/e[15].w);
+    if(detail<=0)return pass;
+    if(hasHolderFibres&&d> -2.4f)pass*=1-edge_fibres(cv,e);
+    if(d>=r+0.45f)return pass;
+    float2 s=fe_strip(cv,e);
+    float n=0.6f*fe_value(s.x/0.05f,s.y/0.05f,fe_seed(e,49))+0.4f*fe_value(s.x/0.15f,s.y/0.15f,fe_seed(e,51));
+    float u=clamp((n-0.15f)/0.55f,0.0f,1.0f);
+    float patch=0.5f+0.5f*fe_value(s.x/0.6f,s.y/0.6f,fe_seed(e,50));
+    float speck=u*u*(3-2*u)*patch*patch;
+    return pass+(1-pass)*detail*0.5f*speck*exp(-max(d-r*0.5f,0.0f)/0.12f);
+}
+inline float edge_halo(float2 px,constant float4 *e){
+    if(e[15].w>=0)return 0;
+    float d=edge_carrier_distance(px,e),r=max(e[14].x,fe_pixel_radius(e));
+    if(d<= -r)return 0;
+    return (1-fe_penumbra(d,r))*e[5].y*exp(max(d,0.0f)/e[15].w);
+}
+inline float edge_reflection(float2 px,constant float4 *e){
+    float r=e[13].w;if(r<=0)return 0;
+    float d=edge_carrier_distance(px,e);if(d>=0)return 0;
+    float2 s=fe_strip(fe_canvas(px,e),e);
+    return 0.4f*r*exp(d/0.45f)*(0.7f+0.3f*fe_value(s.x/4,s.y/4,fe_seed(e,43)));
+}
+inline float2 fe_hair_seg(float2 p,float2 a,float2 b){
+    float2 ab=b-a;
+    float w=clamp(dot(p-a,ab)/max(dot(ab,ab),1e-12f),0.0f,1.0f);
+    return float2(length(p-a-w*ab),w);
+}
+inline float edge_dust(float2 px,constant float4 *e){
+    float density=e[8].z;if(density<=0)return 0;
+    float2 s=fe_strip(fe_film(px,e),e);float cell=1.6f,pr=fe_pixel_radius(e);
+    int ci=int(floor(s.x/cell)),cj=int(floor(s.y/cell));float clearValue=1;uint seed=fe_seed(e,9);
+    for(int dj=-1;dj<=1;++dj)for(int di=-1;di<=1;++di){
+        int i=ci+di,j=cj+dj;uint h0=fe_hash2(i,j,seed);
+        float activation=clamp((density*0.45f-fe_unit(h0))/0.04f,0.0f,1.0f);
+        if(activation<=0)continue;
+        uint h1=fe_hash(h0),h2=fe_hash(h1),h3=fe_hash(h2),h4=fe_hash(h3);
+        float pa=(float(i)+fe_unit(h1))*cell-s.x,pt=(float(j)+fe_unit(h2))*cell-s.y;
+        float kind=fe_unit(h3),size=fe_unit(h4);
+        uint h5=fe_hash(h4),h6=fe_hash(h5),h7=fe_hash(h6),h8=fe_hash(h7),h9=fe_hash(h8);
+        float u5=fe_unit(h5),u6=fe_unit(h6),u7=fe_unit(h7),u8=fe_unit(h8),u9=fe_unit(h9);
+        float cover;
+        if(kind<0.78f){
+            float rho=0.008f+0.046f*size*size,rr=max(rho,pr*0.88f),soft=pr*(0.72f+0.16f*u5);
+            float reach=1.75f*rr+1.3f*soft+1e-4f;
+            if(abs(pa)>reach||abs(pt)>reach)continue;
+            float u10=fe_unit(fe_hash(h9)),res=rho/rr;
+            float opacity=0.64f+0.34f*(0.35f*u6+0.65f*size),theta=u7*6.2831853f;
+            float cs=cos(theta),sn=sin(theta);
+            float qx=pa*cs+pt*sn,qy=-pa*sn+pt*cs,sA=1.0f+0.24f*u8*res;
+            float dBody=length(float2(qx/sA,qy*sA))-rr;
+            float ox=rr*(0.42f+0.46f*u9)*res,oy=rr*0.26f*(u10*2-1)*res;
+            float rr2=rr*(0.48f+0.30f*u5);
+            float dLobe=length(float2(qx-ox,qy-oy))-rr2;
+            cover=res*res*fe_penumbra(min(dBody,dLobe),soft)*opacity;
+        } else {
+            float len=0.11f+0.50f*size*size,reach=len+2.2f*pr+0.02f;
+            if(abs(pa)>reach||abs(pt)>reach)continue;
+            float rho0=0.0045f+0.0075f*u5,opacity=0.68f+0.30f*u6,split=0.54f+0.24f*u7;
+            float angle1=kind*25.132741f,bend=(u8<0.5f?-1.0f:1.0f)*(0.50f+0.92f*u9),angle2=angle1+bend;
+            float2 d1v=float2(cos(angle1),sin(angle1)),d2v=float2(cos(angle2),sin(angle2));
+            float arm1=split*len,arm2=(1-split)*len;
+            float2 p0=-0.5f*arm1*d1v,p1=0.5f*arm1*d1v,p2=p1+arm2*d2v,q=float2(-pa,-pt);
+            float2 e1=p1-p0,e2=p2-p1;
+            float w1=clamp(dot(q-p0,e1)/max(dot(e1,e1),1e-12f),0.0f,1.0f);
+            float w2=clamp(dot(q-p1,e2)/max(dot(e2,e2),1e-12f),0.0f,1.0f);
+            float dst1=length(q-p0-w1*e1),dst2=length(q-p1-w2*e2);
+            float dst=min(dst1,dst2),tArc=dst1<=dst2?split*w1:split+(1-split)*w2;
+            float taper=max(0.30f,1.0f-0.65f*(2*tArc-1)*(2*tArc-1));
+            float rho=rho0*taper,rr=max(rho,pr*0.95f);
+            cover=(rho/rr)*fe_penumbra(dst-rr,pr*0.90f)*opacity;
+        }
+        clearValue*=1-cover*activation;
+    }
+    int hairCount=int(e[67].y);
+    if(hairCount>0){
+        float pad=0.02f+2.2f*pr;
+        if(s.x>=e[66].y-pad&&s.x<=e[66].w+pad&&s.y>=e[66].z-pad&&s.y<=e[67].x+pad){
+            for(int k=0;k<hairCount;++k){
+                int base=68+k*6;
+                float4 hb=e[base],hp=e[base+1];
+                float hPad=hp.x+2.2f*pr+1e-4f;
+                if(s.x<hb.x-hPad||s.x>hb.z+hPad||s.y<hb.y-hPad||s.y>hb.w+hPad)continue;
+                float4 s01=e[base+2],s23=e[base+3],s45=e[base+4],s6=e[base+5];
+                float2 segs[6]={
+                    fe_hair_seg(s,s01.xy,s01.zw),fe_hair_seg(s,s01.zw,s23.xy),
+                    fe_hair_seg(s,s23.xy,s23.zw),fe_hair_seg(s,s23.zw,s45.xy),
+                    fe_hair_seg(s,s45.xy,s45.zw),fe_hair_seg(s,s45.zw,s6.xy)
+                };
+                float bestDist=segs[0].x,bestQ=segs[0].y/6.0f;
+                for(int idx=1;idx<6;++idx){
+                    if(segs[idx].x<bestDist){bestDist=segs[idx].x;bestQ=(float(idx)+segs[idx].y)/6.0f;}
+                }
+                if(bestDist<=hp.x+2.2f*pr){
+                    float norm=bestQ*2-1,norm2=norm*norm;
+                    float taper=max(0.22f,1.0f-0.78f*norm2*norm2);
+                    float rho=hp.x*taper,rr=max(rho,pr*0.95f);
+                    clearValue*=1-(rho/rr)*fe_penumbra(bestDist-rr,pr*0.90f)*hp.y*hp.z;
+                }
+            }
+        }
+    }
+    return 1-clearValue;
+}
+// (cyan, magenta, yellow) dye removal in .xyz and scatter in .w.
+inline float4 edge_scratches(float2 px,constant float4 *e){
+    float amount=e[8].w;
+    if(amount<=0)return float4(0);
+    float2 f=fe_film(px,e),s=fe_strip(f,e);float pr=fe_pixel_radius(e);float4 result=float4(0);
+    float outside=1;
+    if(e[2].w==0){outside=1-fe_penumbra(fe_gate_distance(f,e),pr);if(outside<=0)return result;}
+    for(int k=0;k<16;++k){
+        float active=clamp(amount*16-float(k),0.0f,1.0f);if(active<=0)continue;
+        float4 a=e[17+3*k],b=e[18+3*k],c=e[19+3*k];
+        float ends=clamp((s.x-b.x)/2,0.0f,1.0f)*clamp((b.y-s.x)/2,0.0f,1.0f);if(ends<=0)continue;
+        float line=a.x+c.x*s.x+a.y*sin(s.x/a.z*6.2832f+a.w),rr=max(b.z,pr*0.85f);
+        if(abs(s.y-line)>rr+pr)continue;
+        float pressure=fe_value(s.x/c.y,float(k)*7.31f,fe_seed(e,30));
+        float broken=clamp((pressure+c.z)/0.35f,0.0f,1.0f);
+        float cover=sqrt(b.z/rr)*fe_penumbra(abs(s.y-line)-rr,pr)*ends*active*broken*outside;
+        if(b.w>0){float d=b.w*3;result.xyz=max(result.xyz,float3(clamp(d-2,0.0f,1.0f),clamp(d-1,0.0f,1.0f),clamp(d,0.0f,1.0f))*cover);}
+        else result.w=max(result.w,-b.w*cover);
+    }
+    return result;
+}
+// Pre-expose the two narrow edge rails in stock millimetres. A small
+// photographic penumbra merges neighbouring dots. Development, inversion,
+// grain, carrier occlusion and halation act on these just like the image.
+// Edge flashes are weak latent exposures. Keep their variations registered
+// to the transport, independent of preview size and output tile boundaries.
+inline float3 fe_rail_exposure(int kind, float cover, float2 st, constant float4 *e) {
+    float variation = 0.98f + 0.15f * fe_value1(st.x * 0.53f, fe_seed(e, 75))
+                          + 0.13f * fe_value(st.x * 7.0f, st.y * 8.0f, fe_seed(e, 76));
+    float3 gain = kind == 3 ? float3(1.51f,1.42f,1.25f) :
+        (kind == 2 ? float3(0.68f,0.58f,0.29f) : float3(0.78f,0.348f,0.156f));
+    // Separate the warmer, scattered fringe from the denser core.
+    float d = saturate(cover);
+    float3 fringe = kind == 1 ? float3(1.13f,0.83f,0.73f) : float3(1.0f);
+    return gain * variation * mix(fringe, float3(1.0f), d) * pow(d, 0.97f);
+}
+inline float3 fe_edgeprint(float2 p, constant float4 *e, device const uchar *mask) {
+    if (mask[0] == 0) return 0.0f;
+    float2 st = fe_strip(fe_film(p,e),e);
+    bool roll = mask[1] != 0;
+    // FactoryTape: 96 mm by two 2.5 mm rails at 48 px/mm, in transport order.
+    float rail = (roll ? 30.5f : 17.5f) - abs(st.y);
+    if (rail < 0.0f || rail >= 2.5f) return 0.0f;
+    float2 q = float2(48.0f + st.x + e[16].z, st.y < 0 ? rail : 5.0f - rail)*48.0f - 0.5f;
+    q.y += 0.67f * fe_value(st.x * 3.3f, rail * 2.2f, fe_seed(e, 77));
+    float radius = clamp(max(0.026f,fe_pixel_radius(e))*48.0f,1.0f,6.0f);
+    float exposure = 0.0f;
+    for (int j=-2; j<=2; ++j) for (int i=-2; i<=2; ++i) {
+        int2 xy = int2(round(q+float2(i,j)*radius*0.78f));
+        if (xy.x < 0 || xy.x >= 4608 || xy.y < (st.y<0 ? 0 : 120) || xy.y >= (st.y<0 ? 120 : 240)) continue;
+        exposure += float(mask[2 + xy.y*4608 + xy.x]) * exp(-0.53f * float(i*i+j*j));
+    }
+    int kind = mask[0] & 127;
+    return fe_rail_exposure(kind, exposure / (5.84f * 255.0f), st, e);
+}
+kernel void film_edge_gate(device float4 *image [[buffer(0)]],constant float4 *e [[buffer(1)]],
+                           constant float4 &unused [[buffer(2)]],constant uint4 &tile [[buffer(3)]],
+                           device const uchar *edgePrint [[buffer(4)]],
+                           uint i [[thread_position_in_grid]]) {
+    if(i>=tile.x*tile.y)return;
+    float2 p=float2(tile.z+i%tile.x,tile.w+i/tile.x)+0.5f;
+    float3 burn=float3(0);
+    float4 ex=edge_exposure(p,e,burn);
+    burn += fe_edgeprint(p,e,edgePrint);
+    image[i].xyz=(image[i].xyz+e[9].xyz*ex.x)*edge_gate(p,e)+e[9].xyz*ex.y+e[13].xyz*ex.z+e[15].xyz*ex.w+e[65].xyz*burn;
+}
+// clear.w: 1 source damage, 2 carrier/holder, 4 paper black endpoint, 8 destination KS holes, 16 carrier reflection.
+// Inverted negative scan holder (FilmEdgeGeometry.invertedHolder): blocked light inverted to
+// brightness with a flare floor, v = 1/(c^gamma/q + (1-c)/(1.1 W)), clipped at the scan's white;
+// a near-focus, worn holder edge; capture noise strongest where the edge is soft; edge scatter.
+inline float3 edge_inverted_holder(float3 film,float2 px,constant float4 *e){
+    float pr=fe_pixel_radius(e),r=max(e[14].x,pr);
+    float d=edge_carrier_distance(px,e);
+    float innerLimit=r+0.02f+6*0.07f;
+    bool hasHolderFibres=e[14].y>0&&!(e[5].z>1e3f&&e[5].w>1e3f);
+    if(!hasHolderFibres){
+        if(d<= -innerLimit)return film;
+    } else if(d<= -2.4f){
+        return film;
+    }
+    float2 cv=fe_canvas(px,e);
+    float fibre=hasHolderFibres?edge_fibres(cv,e):0;
+    if(d<= -innerLimit&&fibre<=0)return film;
+    float2 s=fe_strip(cv,e);
+    d+=0.02f*fe_wear(s,fe_seed(e,62),fe_seed(e,63));
+    float c=fe_penumbra(d,r)*(1-fibre);
+    float fine=max(0.015f,2.7f*pr),coarse=max(0.045f,5.4f*pr);
+    float luma=0.6f*fe_value(s.x/(3*fine),s.y/fine,fe_seed(e,56))+0.4f*fe_value(s.x/(3*coarse),s.y/coarse,fe_seed(e,57));
+    float sigma=(0.7f*(1-c)*min(1.0f,c/0.15f)+0.08f)*sqrt(0.015f/fine);
+    float scatter=d<0?1-0.55f*exp(d/0.07f):1.0f;
+    float3 gamma=float3(1.4f,1.0f,0.75f),white=float3(1.0f,0.82f,0.78f),out;
+    for(int i=0;i<3;++i){
+        float chroma=fe_value(s.x/(3*coarse),s.y/coarse,fe_seed(e,58+uint(i)));
+        float q=max(film[i],0.0f)*scatter+0.012f;
+        float p=c>0?pow(c,gamma[i])/q:0.0f;
+        float v=1/(p+(1-c)/(1.1f*white[i]));
+        float noisy=v*pow(10.0f,(0.95f*luma+0.05f*chroma)*sigma*(1-c));
+        out[i]=clamp(noisy-0.012f,0.0f,white[i]);
+    }
+    return out;
+}
+kernel void film_edge_transmission(device float4 *image [[buffer(0)]],constant float4 *e [[buffer(1)]],
+                                   constant float4 &clear [[buffer(2)]],constant uint4 &tile [[buffer(3)]],
+                                   uint i [[thread_position_in_grid]]) {
+    if(i>=tile.x*tile.y)return;
+    uint mode=uint(clear.w);float2 p=float2(tile.z+i%tile.x,tile.w+i/tile.x)+0.5f;
+    if((mode&32u)!=0){image[i].xyz=edge_inverted_holder(image[i].xyz,p,e);return;}
+    float support=edge_support(p-0.5f,e,(mode&8u)!=0),carrier=(mode&2u)!=0?edge_carrier(p,e):1;
+    if((mode&4u)!=0){float hole=1.0f-support;image[i].xyz=mix(image[i].xyz,clear.xyz,hole);return;}
+    float3 occlusion=float3(0);
+    if((mode&1u)!=0){
+        float scatter=edge_scratches(p,e).w;
+        occlusion=1-(1-edge_dust(p,e))*(1-scatter*float3(0.62f,0.78f,1.0f));
+    }
+    float3 light=(image[i].xyz*support+clear.xyz*(1-support))*(1-occlusion*support)*carrier;
+    if((mode&16u)!=0)light+=clear.xyz*(edge_reflection(p,e)*carrier+edge_halo(p,e));
+    image[i].xyz=light;
+}
+// Emulsion scratches thin the developed dye stack before printing or scanning.
+kernel void film_edge_density(device float4 *image [[buffer(0)]],constant float4 *e [[buffer(1)]],
+                              constant float4 &unused [[buffer(2)]],constant uint4 &tile [[buffer(3)]],
+                              uint i [[thread_position_in_grid]]) {
+    if(i>=tile.x*tile.y)return;
+    float2 p=float2(tile.z+i%tile.x,tile.w+i/tile.x)+0.5f;
+    image[i].xyz*=1-edge_scratches(p,e).xyz;
+}
+#define FILM_MODEL_ARGS \
+device const float4 *input [[buffer(0)]],device float4 *output [[buffer(1)]], \
+device const float4 *filmTable [[buffer(2)]],device const float4 *filmCurve [[buffer(3)]], \
+device const float4 *couplerCurve [[buffer(4)]],device const float4 *printCurve [[buffer(5)]], \
+device const float4 *printBasis [[buffer(6)]],device const float4 *scanBasis [[buffer(7)]], \
+device const float *boundary [[buffer(8)]],constant float4 *p [[buffer(9)]], \
+constant uint4 &shape [[buffer(10)]],constant uint4 &flags [[buffer(11)]],uint pixel [[thread_position_in_grid]]
+
+kernel void camera_exposure_image(FILM_MODEL_ARGS) {
+    if(pixel<shape.x)output[pixel]=float4(camera_exposure(input[pixel].xyz,filmTable,p,shape.y),0);
+}
+kernel void film_development_image(FILM_MODEL_ARGS,device float4 *logFrame [[buffer(12)]],device float4 *inhibition [[buffer(13)]]) {
+    if(pixel>=shape.x)return;
+    float3 logRaw=log10(max(input[pixel].xyz*p[30].w,float3(0))+1e-10f);
+    float3 density=lookup_curve(logRaw,filmCurve,shape.z);
+    logFrame[pixel]=float4(logRaw,0);output[pixel]=float4(density,0);
+    float3 silver=flags.y!=0?p[1].xyz-density:density;
+    inhibition[pixel]=float4(flags.x!=0?apply_basis(p,5,silver):float3(0),0);
+}
+kernel void coupler_development_image(FILM_MODEL_ARGS,device const float4 *logFrame [[buffer(12)]]) {
+    if(pixel<shape.x)output[pixel]=float4(lookup_curve(logFrame[pixel].xyz-input[pixel].xyz,couplerCurve,shape.z),0);
+}
+kernel void paper_exposure_image(FILM_MODEL_ARGS) {
+    if(pixel<shape.x)output[pixel]=float4(paper_exposure(input[pixel].xyz,printBasis,p,flags.w)*p[31].x,0);
+}
+kernel void paper_development_image(FILM_MODEL_ARGS) {
+    if(pixel<shape.x)output[pixel]=float4(lookup_curve(log10(max(input[pixel].xyz,float3(0))+1e-10f),printCurve,shape.w),0);
+}
+kernel void scan_image_xyz(FILM_MODEL_ARGS) {
+    if(pixel>=shape.x)return;
+    float3 xyz=scan_spectrum(input[pixel].xyz,scanBasis,flags.w);
+    if(p[30].z!=0)xyz*=clamp(p[30].x*xyz.y+p[30].y,0.0f,1.0f)/(xyz.y+1e-10f);
+    output[pixel]=float4(xyz,0);
+}
+kernel void compress_image_gamut(FILM_MODEL_ARGS) {
+    if(pixel<shape.x)output[pixel]=float4(compress_rgb(apply_basis(p,10,input[pixel].xyz),boundary,p),0);
+}
+kernel void encode_image_srgb(FILM_MODEL_ARGS, device atomic_uint *invalid [[buffer(12)]]) {
+    if(pixel>=shape.x)return;
+    float3 value=encode_output(input[pixel].xyz,p);
+    if(!all(isfinite(value)))atomic_store_explicit(invalid,1u,memory_order_relaxed);
+    output[pixel]=float4(value,1);
+}
+#undef FILM_MODEL_ARGS
+
+kernel void mix_images(device const float4 *a [[buffer(0)]],device const float4 *b [[buffer(1)]],
+                       device float4 *output [[buffer(2)]],constant float4 *coefficients [[buffer(3)]],
+                       constant uint& count [[buffer(4)]],uint i [[thread_position_in_grid]]) {
+    if(i<count)output[i]=float4((a[i].xyz*coefficients[0].xyz+b[i].xyz*coefficients[1].xyz)/coefficients[2].xyz,0);
+}
+kernel void image_maximum(device const float4 *input [[buffer(0)]],device atomic_uint *maximum [[buffer(1)]],
+                          constant uint& count [[buffer(2)]],uint i [[thread_position_in_grid]],ushort lane [[thread_index_in_simdgroup]]) {
+    if(i>=count)return;
+    float3 value=input[i].xyz;float m=simd_max(max(max(value.x,value.y),max(value.z,0.0f)));
+    if(lane==0)atomic_fetch_max_explicit(maximum,as_type<uint>(m),memory_order_relaxed);
+}
+inline float exp_minus_one_minus_x(float x) {
+    if(abs(x)>=0.05f)return exp(x)-x-1;
+    float term=x*x*0.5f,result=term;
+    for(uint n=3;n<=9;++n){term*=x/float(n);result+=term;}return result;
+}
+kernel void boost_image(device const float4 *input [[buffer(0)]],device float4 *output [[buffer(1)]],
+                        device const atomic_uint *maximum [[buffer(2)]],constant float4& p [[buffer(3)]],
+                        constant uint& count [[buffer(4)]],uint i [[thread_position_in_grid]]) {
+    if(i>=count)return;
+    float m=as_type<float>(atomic_load_explicit(maximum,memory_order_relaxed));float3 value=input[i].xyz;
+    float x0=min(max(p.z,0.0f),m);
+    if(m>0&&x0<m) {
+        float scale=p.x/exp_minus_one_minus_x(p.y*(1-x0/m))*m;
+        // p.w: the maximum is an estimate from a coarser image; never extrapolate the curve past it.
+        for(uint c=0;c<3;++c)if(value[c]>x0)value[c]+=scale*exp_minus_one_minus_x(p.y*((p.w!=0?min(value[c],m):value[c])-x0)/m);
+    }
+    output[i]=float4(value,0);
+}
+kernel void grain_layers_image(device const float4 *density [[buffer(0)]],device float4 *first [[buffer(1)]],
+                               device float4 *second [[buffer(2)]],device float4 *third [[buffer(3)]],
+                               device const float4 *curves [[buffer(4)]],constant float4 *p [[buffer(5)]],
+                               constant uint4& shape [[buffer(6)]],constant uint2& seed [[buffer(7)]],
+                               constant uint4& tile [[buffer(8)]],uint i [[thread_position_in_grid]]) {
+    if(i>=shape.x)return;
+    bool layers=shape.z!=0,positive=(shape.w&1)!=0;
+    float3 split[3];
+    if(layers)for(uint ch=0;ch<3;++ch) {
+        float value=density[i][ch]*(positive?-1.0f:1.0f);
+        float3 layer=lookup_curve(float3(value),curves+ch*shape.y,shape.y);
+        split[0][ch]=layer.x;split[1][ch]=layer.y;split[2][ch]=layer.z;
+    }
+    uint n=layers?3:1;ulong pixel=ulong(tile.w+i/tile.x)*ulong(tile.y)+ulong(tile.z+i%tile.x);
+    for(uint layer=0;layer<n;++layer) {
+        float3 value=layers?split[layer]+p[6+layer].xyz:density[i].xyz+p[6].xyz,result;
+        for(uint ch=0;ch<3;++ch) {
+            // Poisson addition collapses simple sublayers without changing their noise law.
+            uint domain=layers?layer*3+ch:((shape.w>>1)-1)*2048+ch;
+            GrainStream random={pixel,domain,seed,0,4,uint4(0)};
+            result[ch]=grain_particle(value[ch],p[layer][ch],p[3+layer][ch],p[9][ch],random);
+        }
+        float3 residual = result - value;
+        float common = dot(residual, float3(0.27f, 0.56f, 0.17f));
+        float densityWeight = smoothstep(0.015f, 0.24f, dot(max(value, 0.0f), float3(0.3333333f)));
+        result = max(0.0f, value + mix(residual, float3(common), 0.28f) * mix(0.73f, 1.0f, densityWeight));
+        if(layer==0)first[i]=float4(result,0);else if(layer==1)second[i]=float4(result,0);else third[i]=float4(result,0);
+    }
+}
+kernel void random_lognormal_image(device float4 *output [[buffer(0)]],constant float2& p [[buffer(1)]],
+                                   constant uint4& shape [[buffer(2)]],constant uint2& seed [[buffer(3)]],
+                                   constant uint& independent [[buffer(4)]],constant uint4& tile [[buffer(5)]],
+                                   uint i [[thread_position_in_grid]]) {
+    if(i>=shape.x)return;
+    float variance=log(1+(p.y/p.x)*(p.y/p.x)),sigma=sqrt(variance),mu=log(p.x)-variance*0.5f;
+    float3 value;ulong pixel=ulong(tile.w+i/tile.x)*ulong(tile.y)+ulong(tile.z+i%tile.x);
+    for(uint ch=0;ch<(independent!=0?3:1);++ch) {
+        GrainStream random={pixel,shape.y+ch,seed,0,4,uint4(0)};
+        float normal=sigma<1e-6f?0:sqrt(-2*log(grain_uniform(random)))*cos(2*M_PI_F*grain_uniform(random));
+        value[ch]=exp(mu+sigma*normal);
+    }
+    if(independent==0)value=float3(value.x);output[i]=float4(value,0);
+}
+kernel void finish_grain_image(device const float4 *first [[buffer(0)]],device const float4 *second [[buffer(1)]],
+                               device const float4 *third [[buffer(2)]],device const float4 *micro [[buffer(3)]],
+                               device float4 *output [[buffer(4)]],constant float4& minimum [[buffer(5)]],
+                               constant uint4& shape [[buffer(6)]],uint i [[thread_position_in_grid]]) {
+    if(i>=shape.x)return;float3 value=first[i].xyz;
+    if(shape.y==3)value+=second[i].xyz+third[i].xyz;
+    if(shape.z!=0)value*=micro[i].xyz;output[i]=float4(value-minimum.xyz,0);
+}
+kernel void apply_glare_image(device float4 *xyz [[buffer(0)]],device const float4 *glare [[buffer(1)]],
+                              constant float4& white [[buffer(2)]],constant uint& count [[buffer(3)]],uint i [[thread_position_in_grid]]) {
+    if(i<count)xyz[i].xyz+=white.xyz*(glare[i].x/100.0f);
+}
+// Tiled export. A low-resolution proxy of the whole frame carries the wide kernels;
+// each proxy pixel is the area mean of a factor x factor block of the full image.
+// The proxy has one extra column and row before the image. They hold the means of the image's
+// own first column and row, so a recursive filter starts from the same constant extension
+// as it does on the full frame instead of from a block mean.
+// a: (tile width, padded proxy width, padded proxy height, factor); b: payload origin in the
+// tile and its size; c: (image x, image y) of the payload origin.
+kernel void tile_downsample(device const float4 *tile [[buffer(0)]],device float4 *proxy [[buffer(1)]],
+                            constant uint4 &a [[buffer(2)]],constant uint4 &b [[buffer(3)]],
+                            constant uint4 &c [[buffer(4)]],uint2 id [[thread_position_in_grid]]) {
+    uint f=a.w,lx=c.x/f+id.x+1,ly=c.y/f+id.y+1;
+    if(id.x*f>=b.z||id.y*f>=b.w||lx>=a.y||ly>=a.z)return;
+    uint x0=id.x*f,x1=min(x0+f,b.z),y0=id.y*f,y1=min(y0+f,b.w);
+    float3 sum=0,left=0,top=0;
+    for(uint y=y0;y<y1;++y)for(uint x=x0;x<x1;++x)sum+=tile[(b.y+y)*a.x+b.x+x].xyz;
+    proxy[ly*a.y+lx]=float4(sum/float((x1-x0)*(y1-y0)),0);
+    if(lx==1){for(uint y=y0;y<y1;++y)left+=tile[(b.y+y)*a.x+b.x].xyz;proxy[ly*a.y]=float4(left/float(y1-y0),0);}
+    if(ly==1){for(uint x=x0;x<x1;++x)top+=tile[b.y*a.x+b.x+x].xyz;proxy[lx]=float4(top/float(x1-x0),0);}
+    if(lx==1&&ly==1)proxy[0]=float4(tile[b.y*a.x+b.x].xyz,0);
+}
+// Drop the extra column and row: a (padded width, width, height).
+kernel void proxy_crop(device const float4 *padded [[buffer(0)]],device float4 *output [[buffer(1)]],
+                       constant uint4 &a [[buffer(2)]],uint i [[thread_position_in_grid]]) {
+    if(i<a.y*a.z)output[i]=padded[(i/a.y+1)*a.x+i%a.y+1];
+}
+// a: (tile width, tile height, image x, image y); b: (proxy row length, image columns in the
+// proxy, image rows in the proxy, factor); c: (leading pad, add to output).
+kernel void tile_sample_proxy(device const float4 *proxy [[buffer(0)]],device float4 *output [[buffer(1)]],
+                              constant uint4 &a [[buffer(2)]],constant uint4 &b [[buffer(3)]],
+                              constant uint2 &c [[buffer(4)]],uint i [[thread_position_in_grid]]) {
+    if(i>=a.x*a.y)return;
+    float2 p=(float2(a.z+i%a.x,a.w+i/a.x)+0.5f)/float(b.w)-0.5f;
+    p=clamp(p,float2(0),float2(b.y-1,b.z-1));
+    uint x0=uint(p.x),y0=uint(p.y),x1=min(x0+1,b.y-1),y1=min(y0+1,b.z-1);
+    float fx=p.x-float(x0),fy=p.y-float(y0);
+    x0+=c.x;x1+=c.x;y0+=c.x;y1+=c.x;
+    float3 top=mix(proxy[y0*b.x+x0].xyz,proxy[y0*b.x+x1].xyz,fx);
+    float3 bottom=mix(proxy[y1*b.x+x0].xyz,proxy[y1*b.x+x1].xyz,fx);
+    float3 value=mix(top,bottom,fy);
+    output[i]=float4(c.y!=0?output[i].xyz+value:value,0);
+}
+
+inline float db_smoothstep(float e0,float e1,float x){
+    float t=clamp((x-e0)/(e1-e0),0.0f,1.0f);
+    return t*t*(3.0f-2.0f*t);
+}
+inline float db_capsule_sq(float2 p,float2 a,float2 b){
+    float2 pa=p-a,ba=b-a;
+    float denom=dot(ba,ba);
+    float h=denom>1e-12f?clamp(dot(pa,ba)/denom,0.0f,1.0f):0.0f;
+    float2 d=pa-ba*h;
+    return dot(d,d);
+}
+inline float db_matrix_sdf(float4 glyph,float localX,float localY,float pitchX,float pitchY,bool squareMesa,thread float2 &bestDotNorm){
+    uint w0=uint(glyph.x+0.5f),w1=uint(glyph.y+0.5f),w2=uint(glyph.z+0.5f);
+    int cols=int(w2>>7u);
+    uint r0=w0&127u,r1=(w0>>7u)&127u,r2=(w0>>14u)&127u;
+    uint r3=w1&127u,r4=(w1>>7u)&127u,r5=(w1>>14u)&127u;
+    uint r6=w2&127u;
+    if((r0|r1|r2|r3|r4|r5|r6)==0u||cols<=0)return 1e9f;
+    float best=1e9f;
+    float halfX=pitchY*0.395f,halfY=pitchY*0.395f,cornerR=pitchY*0.025f,roundR=pitchY*0.41f;
+    for(int row=0;row<7;++row){
+        uint bits=row==0?r0:(row==1?r1:(row==2?r2:(row==3?r3:(row==4?r4:(row==5?r5:r6)))));
+        if(bits==0u)continue;
+        float dy=localY-(float(row)+0.5f)*pitchY;
+        for(int col=0;col<cols;++col){
+            if((bits&(1u<<uint(col)))==0u)continue;
+            float dx=localX-(float(col)+0.5f)*pitchX;
+            if(squareMesa){
+                float qx=abs(dx)-(halfX-cornerR),qy=abs(dy)-(halfY-cornerR);
+                float d=length(max(float2(qx,qy),0.0f))+min(max(qx,qy),0.0f)-cornerR;
+                if(d<best){
+                    best=d;
+                    bestDotNorm=float2(dx/max(halfX,1e-6f),dy/max(halfY,1e-6f));
+                }
+            }else{
+                float d=length(float2(dx,dy))-roundR;
+                if(d<best)best=d;
+            }
+        }
+    }
+    return best;
+}
+inline float db_seven_seg_sdf(float4 glyph,float rawX,float gy,float stroke){
+    if(glyph.x> -0.5f||rawX< -0.45f||rawX>1.45f||gy< -0.35f||gy>1.35f)return 1e9f;
+    uint code=uint(-glyph.x+0.5f)-1u;
+    if(code==0u)return 1e9f;
+    float gx=rawX+(gy-0.5f)*0.13f;
+    if((code&128u)!=0u)return sqrt(db_capsule_sq(float2(gx,gy),float2(0.52f,0.08f),float2(0.44f,0.28f)))-stroke*0.9f;
+    if((code&256u)!=0u)return length(float2(gx-0.50f,gy-0.88f))-stroke*1.15f;
+    if((code&512u)!=0u)return min(length(float2(gx-0.50f,gy-0.34f)),length(float2(gx-0.50f,gy-0.68f)))-stroke*1.05f;
+    if((code&1024u)!=0u)return sqrt(db_capsule_sq(float2(gx,gy),float2(0.24f,0.50f),float2(0.76f,0.50f)))-stroke;
+    float best=1e9f;
+    const float l=0.22f,r=0.78f,t=0.10f,m=0.50f,b=0.90f,g=0.075f;
+    if((code&1u)!=0u)best=min(best,db_capsule_sq(float2(gx,gy),float2(l+g,t),float2(r-g,t)));
+    if((code&2u)!=0u)best=min(best,db_capsule_sq(float2(gx,gy),float2(r,t+g),float2(r,m-g)));
+    if((code&4u)!=0u)best=min(best,db_capsule_sq(float2(gx,gy),float2(r,m+g),float2(r,b-g)));
+    if((code&8u)!=0u)best=min(best,db_capsule_sq(float2(gx,gy),float2(l+g,b),float2(r-g,b)));
+    if((code&16u)!=0u)best=min(best,db_capsule_sq(float2(gx,gy),float2(l,m+g),float2(l,b-g)));
+    if((code&32u)!=0u)best=min(best,db_capsule_sq(float2(gx,gy),float2(l,t+g),float2(l,m-g)));
+    if((code&64u)!=0u)best=min(best,db_capsule_sq(float2(gx,gy),float2(l+g,m),float2(r-g,m)));
+    return best<1e8f?sqrt(best)-stroke:1e9f;
+}
+kernel void date_back_expose(device float4 *image [[buffer(0)]],constant float4 *d [[buffer(1)]],
+                             constant float4 *e [[buffer(2)]],constant uint4 &tile [[buffer(3)]],
+                             uint i [[thread_position_in_grid]]){
+    if(i>=tile.x*tile.y)return;
+    uint flags=uint(d[0].z+0.5f);
+    int boxCount=int(d[0].w+0.5f);
+    if(boxCount<=0)return;
+    float2 px=float2(tile.z+i%tile.x,tile.w+i/tile.x)+0.5f;
+    bool onStrip=(flags&1u)!=0u;
+    bool isDot=(flags&2u)!=0u;
+    bool squareMesa=(flags&128u)!=0u;
+    float2 posMm;
+    float onePixelMm;
+    if(onStrip){
+        posMm=fe_film(px,e);
+        if(posMm.x<d[5].x||posMm.y<d[5].y||posMm.x>d[5].z||posMm.y>d[5].w)return;
+        onePixelMm=e[0].z;
+    }else{
+        float2 fullSize=max(d[0].xy,float2(1.0f));
+        float2 uv=px/fullSize;
+        bool flipX=(flags&4u)!=0u,flipY=(flags&64u)!=0u,alreadyOriented=(flags&32u)!=0u;
+        uint turns=(flags>>3u)&3u;
+        float2 oxoy;
+        if(alreadyOriented){
+            oxoy=float2(d[7].x+uv.x*d[7].z,d[7].y+uv.y*d[7].w);
+        }else{
+            if(turns==1u)oxoy=float2(uv.y,1.0f-uv.x);
+            else if(turns==2u)oxoy=float2(1.0f-uv.x,1.0f-uv.y);
+            else if(turns==3u)oxoy=float2(1.0f-uv.y,uv.x);
+            else oxoy=uv;
+            if(flipX)oxoy.x=1.0f-oxoy.x;
+            if(flipY)oxoy.y=1.0f-oxoy.y;
+        }
+        if(oxoy.x<d[5].x||oxoy.y<d[5].y||oxoy.x>d[5].z||oxoy.y>d[5].w)return;
+        posMm=(oxoy-d[6].xy)*d[6].zw;
+        onePixelMm=alreadyOriented?(d[6].w*d[7].w/max(fullSize.y,1.0f)):(d[6].w/max((turns&1u)==0u?fullSize.y:fullSize.x,1.0f));
+    }
+    float charH=d[3].x,colAspect=d[3].y,stroke=d[3].z,scatterW=d[3].w;
+    uint seed15=(flags>>8u)&0x7fffu;
+    float bulge=d[9].y;
+    bool stripPortrait=d[9].z<0.0f;
+    float ha0=max(abs(d[9].z),0.5f),ht0=max(d[9].w,0.5f);
+    float2 st=stripPortrait?float2(posMm.y,-posMm.x):posMm;
+    float ua0=clamp(st.x/ha0,-1.0f,1.0f),ut0=clamp(st.y/ht0,-1.0f,1.0f);
+    float2 st1=st-float2(0.15f*bulge*ua0*(1.0f-ut0*ut0),0.22f*bulge*ut0*(1.0f-ua0*ua0));
+    float ua1=clamp(st1.x/ha0,-1.0f,1.0f),ut1=clamp(st1.y/ht0,-1.0f,1.0f);
+    float2 stFlat=st-float2(0.15f*bulge*ua1*(1.0f-ut1*ut1),0.22f*bulge*ut1*(1.0f-ua1*ua1));
+    float2 warpedPosMm=stripPortrait?float2(-stFlat.y,stFlat.x):stFlat;
+
+    float edgeR2=clamp(0.45f*ua1*ua1+0.55f*ut1*ut1,0.0f,1.35f);
+    float edgeRamp=db_smoothstep(0.18f,0.92f,edgeR2);
+    float absB=abs(bulge);
+    float blurB=min(absB,0.85f+0.25f*max(0.0f,absB-0.85f));
+    float sigmaBlur=0.0025f*edgeRamp+blurB*(0.010f+0.036f*edgeRamp);
+    float cutoffMm=0.22f+2.2f*sigmaBlur;
+
+    float pitchY=charH/7.0f,pitchX=pitchY*colAspect;
+    float pad=max(charH*0.25f,max(onePixelMm*1.5f,cutoffMm));
+    float minDistMm=1e9f;
+    float2 bestDotNorm=float2(0.0f);
+    int bestBoxIdx=0,bestGlyphIdx=0;
+    float bestLocalX=0.0f,bestLocalY=0.0f,bestXOff=0.0f;
+    bool bestIsMatrix=false;
+    for(int b=0;b<boxCount&&b<2;++b){
+        float2 bCenter=b==0?d[1].xy:d[8].xy;
+        float bWidth=b==0?d[1].z:d[8].z;
+        int bCount=b==0?int(d[1].w+0.5f):int(d[8].w+0.5f);
+        int bStart=b==0?int(d[4].w+0.5f):int(d[9].x+0.5f);
+        float2 rel=warpedPosMm-bCenter;
+        float localX=dot(rel,d[2].xy)+bWidth*0.5f;
+        float localY=dot(rel,d[2].zw)+charH*0.5f;
+        if(localX< -pad||localX>bWidth+pad||localY< -pad||localY>charH+pad)continue;
+        for(int k=0;k<bCount;++k){
+            int gIdx=bStart+k;
+            if(gIdx>=40)break;
+            float4 g=d[10+gIdx];
+            float xOff=g.w;
+            if(!isDot||g.x< -0.5f){
+                float cellW=max(g.y,1e-4f);
+                if(localX<xOff-cellW*0.45f-pad||localX>xOff+cellW*1.45f+pad)continue;
+                float dNorm=db_seven_seg_sdf(g,(localX-xOff)/cellW,localY/charH,stroke);
+                float dMm=dNorm*charH;
+                if(dMm<minDistMm){
+                    minDistMm=dMm;
+                    bestBoxIdx=b;bestGlyphIdx=gIdx;
+                    bestLocalX=localX;bestLocalY=localY;bestXOff=xOff;bestIsMatrix=false;
+                }
+            }else{
+                int wCols=int(uint(g.z+0.5f)>>7u);
+                if(wCols<=0)continue;
+                float gW=float(wCols)*pitchX;
+                if(localX<xOff-pad||localX>xOff+gW+pad)continue;
+                float2 dotNorm=float2(0.0f);
+                float dMm=db_matrix_sdf(g,localX-xOff,localY,pitchX,pitchY,squareMesa,dotNorm);
+                if(dMm<minDistMm){
+                    minDistMm=dMm;
+                    bestDotNorm=dotNorm;
+                    bestBoxIdx=b;bestGlyphIdx=gIdx;
+                    bestLocalX=localX;bestLocalY=localY;bestXOff=xOff;bestIsMatrix=true;
+                }
+            }
+        }
+    }
+    if(minDistMm>=cutoffMm)return;
+    float aa0=max(0.65f*onePixelMm,charH*(isDot?0.009f:0.022f));
+    float aa=length(float2(aa0,1.15f*sigmaBlur));
+    float featHalf=isDot?(pitchY*(squareMesa?0.395f:0.42f)):(charH*stroke);
+    float fluxScale=(featHalf*featHalf)/max(featHalf*featHalf+0.85f*sigmaBlur*sigmaBlur,1e-8f);
+    float blurBlend=min(sigmaBlur/max(aa0,1e-5f),1.0f);
+    float coreCov=db_smoothstep(aa,-aa*(0.75f+0.10f*blurBlend),minDistMm)*fluxScale;
+    float holeAtten=1.0f;
+    if(squareMesa){
+        float baseRes=clamp((pitchY/max(onePixelMm,1e-5f)-1.5f)/1.6f,0.0f,1.0f);
+        float holeRadiusMm=max(pitchY*0.26f,1e-4f);
+        float blurRatio=sigmaBlur/holeRadiusMm;
+        float mtfHole=1.0f/(1.0f+0.45f*blurRatio*blurRatio);
+        float resFactor=baseRes*mtfHole;
+        float rPad=length(bestDotNorm);
+        holeAtten=1.0f-0.88f*resFactor*db_smoothstep(0.74f,0.32f,rPad);
+    }
+    float dPos=max(minDistMm,0.0f);
+    float skirtWindow=db_smoothstep(0.20f+2.0f*sigmaBlur,0.12f+1.2f*sigmaBlur,dPos);
+    float scatter=scatterW*exp(-dPos/(0.028f+0.45f*sigmaBlur))*skirtWindow;
+    uint ledSeed=fe_hash(seed15^0x51ed270bu);
+    float ledMod;
+    if(bestIsMatrix){
+        float uCol=(bestLocalX-bestXOff)/max(pitchX,1e-5f)-0.5f+float(bestGlyphIdx*11+bestBoxIdx*97);
+        float uRow=bestLocalY/max(pitchY,1e-5f)-0.5f+float(bestBoxIdx*13);
+        ledMod=1.0f+0.06f*fe_value(uCol,uRow,ledSeed);
+    }else{
+        float segStep=max(charH*0.36f,1e-5f);
+        float uSegX=(bestLocalX-bestXOff)/segStep+float(bestGlyphIdx*11+bestBoxIdx*97);
+        float uSegY=bestLocalY/segStep+float(bestBoxIdx*13);
+        ledMod=1.0f+0.06f*fe_value(uSegX,uSegY,ledSeed);
+    }
+    float cov=(coreCov*holeAtten+(1.0f-coreCov)*scatter)*ledMod;
+    if(cov>1e-4f){
+        image[i].xyz+=d[4].xyz*cov;
+    }
+}

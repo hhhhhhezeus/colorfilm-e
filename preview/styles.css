@@ -1,4 +1,4 @@
-/* LumaMeter (光尺) — Interactive iPhone 16 Pro Light Meter Styles */
+/* colorfilm E — Interactive iPhone 16 Pro Light Meter Styles */
 /* Note: All colors and font families flow exclusively from tokens.css */
 
 *,
@@ -1906,10 +1906,7 @@ button.iphone-side-btn:active {
 }
 
 .dock-brand h1 span {
-  font-weight: 400;
   color: var(--desk-accent);
-  margin-left: 8px;
-  font-size: 18px;
 }
 
 .dock-brand p {

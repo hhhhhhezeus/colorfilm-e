@@ -4,6 +4,11 @@ ios/*.xcodeproj
 ios/*.xcworkspace
 ios/.build/
 ios/.swiftpm/
+ios/.team_id
 DerivedData/
+build/
 xcuserdata/
+*.xcuserstate
+*.xcarchive
 *.log
+.relay/

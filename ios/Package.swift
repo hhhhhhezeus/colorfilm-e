@@ -17,6 +17,25 @@ let package = Package(
         .target(
             name: "LumaMeterCore",
             path: "LumaMeter",
+            exclude: [
+                "Audio",
+                "Engine/CameraMeteringEngine.swift",
+                "Engine/CameraSoundEngine.swift",
+                "Engine/ContactSheetExporter.swift",
+                "Engine/DarkroomLibraryStore.swift",
+                "Engine/ExposureLogStore.swift",
+                "Engine/FilmBorderCompositor.swift",
+                "Engine/HapticsEngine.swift",
+                "Engine/HardwareButtonHandler.swift",
+                "Engine/SpektraFilmEngine.swift",
+                "Engine/StudioProfileStore.swift",
+                "Info.plist",
+                "Models/DarkroomModels.swift",
+                "Models/ThemeModels.swift",
+                "Views",
+                "Assets.xcassets",
+                "Spektra"
+            ],
             sources: [
                 "Models/ExposureModels.swift",
                 "Engine/ExposureCalculator.swift"

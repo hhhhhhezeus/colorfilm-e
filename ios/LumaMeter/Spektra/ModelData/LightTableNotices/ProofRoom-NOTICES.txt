@@ -1,0 +1,45 @@
+胶片模拟 · 试片台 1.0   /   Film Simulation · Proof Room
+Windows x64 · community edition · modified 2026-12-19
+
+This independent application builds on the Windows version of SpektraLab.
+It is unaffiliated with the three upstream projects.
+
+Windows desktop port and distribution
+trouble123456 and Film-Simulation contributors
+https://github.com/trouble123456/Film-Simulation/releases/tag/v3.0.0
+Base commit aa4ab4ab8838d7085c5e37d51cd403cb16cf5ea6
+
+Desktop application and C++ rendering engine
+Hanze Qiu (JamesQiu2005) and SpektraLab contributors
+https://github.com/JamesQiu2005/SpektraLab
+
+Film simulation model and measured profiles
+Andrea Volpato, spektrafilm
+https://github.com/andreavolpato/spektrafilm
+
+Changes in this distribution
+This build adds a proof room, controlled exposure and paper comparisons,
+preview warnings, favourites, multi-variant export, local photo ratings,
+a display compatibility option and a separate application data directory.
+It revises the preview scheduler and continuous drag undo. It builds a new
+Tauri shell and agent bundle. The Windows host, shader binaries, runtime
+DLLs, profiles and LUTs are unchanged from Film-Simulation v3.0.0.
+
+Application and engine code are licensed under GNU GPL version 3 or later.
+See licenses/LICENSE. Corresponding source is provided alongside this ZIP
+as Film-Simulation-ProofRoom-1.0-Source.zip. Build and redistribution notes
+are in BUILD-PROOFROOM.md inside that archive.
+
+The spektrafilm profiles and derivative LUTs retain CC BY-SA 4.0.
+See licenses/CC-BY-SA-4.0-profiles.txt and licenses/Profiles-and-LUTs-CHANGELOG.txt.
+https://creativecommons.org/licenses/by-sa/4.0/
+See host/engine/Product-profiles-NOTICE.md for the additional product profiles.
+Stock names and trademarks belong to their respective owners.
+
+The upstream notices are retained in host/licenses and licenses. The desktop
+dependency notices list the Cargo target graph and installed production npm
+packages. This may include build-time dependencies. WebView2Loader.dll
+1.0.3800.47 is copyright Microsoft Corporation. The separate WebView2 runtime is
+provided by Microsoft. See licenses/WebView2-LICENSE.txt and WebView2-NOTICE.txt.
+The MinGW runtime components include the GCC runtime library exception.
+The desktop app is distributed without warranty.

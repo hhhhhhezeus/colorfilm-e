@@ -1,0 +1,78 @@
+COLORFILM E · 1.0.0-beta.4
+Windows x64 · independent open-source edition · updated 2026-12-27
+
+This independent application builds on SpektraLab and its Windows port.
+It is unaffiliated with the upstream projects.
+
+Desktop application, Windows 2.0.0-alpha.3 engine, and library client
+Hanze Qiu (JamesQiu2005) and SpektraLab contributors
+https://github.com/JamesQiu2005/SpektraLab
+Windows v2.0.0-alpha.3 engine archive SHA-256:
+  d816b042b0e1ce68c0fb9790c85186abf12024dc197c66428c51a96c96e76765
+
+Windows v3.0.0 desktop port and fallback engine host
+trouble123456 and Film-Simulation contributors
+https://github.com/trouble123456/Film-Simulation/releases/tag/v3.0.0
+Base commit aa4ab4ab8838d7085c5e37d51cd403cb16cf5ea6
+Windows v3.0.0 archive SHA-256:
+  bf6f213b9ff0330769d0d3c6ffd519261280b5893e87ed58b70ce957f9546b4c
+filmlab-host.exe SHA-256:
+  53e8a72599583b0d2f4e83455671c14455b64db48629c3217b911cf2b6b5ae02
+
+Film simulation model and measured profiles
+Andrea Volpato, spektrafilm
+https://github.com/andreavolpato/spektrafilm
+
+Library helper (spklib-host.exe)
+SpektraLab_library (MIT license; SQLite 3.54.1 public domain)
+Version: 0.4.0+85d52813e2e8 (ABI 1, schema 3)
+SHA-256: c2904dc68eeb2121786e2aba2e7616b82e499df1ed2519ebd9422455f2e30ca2
+License and provenance: licenses/spklib/LICENSE, SOURCE.md, VERSION, spklib-host.exe.sha256
+Note: spklib-host.exe is vendored from SpektraLab Windows 2.0.0-alpha.3. Its public
+SDK checkout at f4aced84 does not yet include the Windows branch commit 85d52813e2e8;
+see licenses/spklib/SOURCE.md for full reproducibility status.
+
+Changes in this distribution
+COLORFILM E builds on the Proof Room community modifications and syncs engine
+features from SpektraLab Windows 2.0.0-alpha.3. It provides Quick, Studio (Color),
+Proof and Light table workspaces, a local preset library, creative grade graph,
+sRGB .cube input, linked controls, contact previews, one-step JPEG export,
+professional SpektraLab catalog/session library browsing, and read-only Capture One
+catalog linking via spklib-host.exe.
+It also introduces an independent package identity (colorfilm-e, 1.0.0-beta.4),
+per-user Install/Uninstall scripts, NSIS packaging configuration, and an opt-in
+GitHub Releases update checker.
+
+Update checker and network privacy
+Update checking is off by default and does not connect to the network until you
+configure a GitHub owner/repository in About and click Check for updates (or enable
+daily launch checks). When used, it requests only public metadata from
+https://api.github.com/repos/<owner>/<repo>/releases?per_page=30 with credentials omitted.
+Updates are never auto-downloaded or silently installed.
+
+The packaged sample in desktop/public/kyoto.jpg is from Unsplash.
+https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?w=1680&q=93
+https://unsplash.com/license
+The example photograph is licensed separately from the program.
+
+Application and engine code are licensed under GNU GPL version 3 or later.
+See licenses/LICENSE. Corresponding source is provided alongside releases as
+COLORFILM-E-1.0.0-beta.4-Source.zip, which includes both engine/ (for the
+fallback v3.0.0 filmlab-host.exe) and upstream-engine-alpha3/ (for the
+SpektraLab Windows 2.0.0-alpha.3 spektralab-host.exe). Build and redistribution
+notes are in BUILD-COLORFILM.md inside that archive.
+
+The spektrafilm profiles and derivative LUTs retain CC BY-SA 4.0.
+See licenses/CC-BY-SA-4.0-profiles.txt and licenses/Profiles-and-LUTs-CHANGELOG.txt.
+https://creativecommons.org/licenses/by-sa/4.0/
+See host/engine/Product-profiles-NOTICE.md and native-win-alpha3/host/engine/
+for additional product profile notices. Stock names and trademarks belong to
+their respective owners.
+
+Upstream notices are retained in host/licenses, native-win-alpha3/host/licenses,
+native-win-alpha3/licenses, and licenses. The desktop dependency notices list the
+Cargo target graph and installed production npm packages (this may include
+build-time dependencies). WebView2Loader.dll 1.0.3800.47 is copyright Microsoft
+Corporation. The separate WebView2 runtime is provided by Microsoft. See
+licenses/WebView2-LICENSE.txt and WebView2-NOTICE.txt. MinGW runtime components
+include the GCC runtime library exception. This software is distributed without warranty.

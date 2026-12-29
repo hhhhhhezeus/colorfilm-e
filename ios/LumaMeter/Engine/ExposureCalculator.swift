@@ -94,10 +94,14 @@ public enum ExposureCalculator {
         var comp = safeT
         switch film {
         case .portra400: if safeT > 1.0 { comp = pow(safeT, 1.35) }
+        case .gold200: if safeT > 1.0 { comp = pow(safeT, 1.32) }
+        case .vision3_500t: if safeT > 1.0 { comp = pow(safeT, 1.38) }
         case .trix400: if safeT > 1.0 { comp = pow(safeT, 1.54) }
         case .hp5: if safeT > 1.0 { comp = pow(safeT, 1.31) }
         case .fp4: if safeT > 1.0 { comp = pow(safeT, 1.26) }
         case .acros: if safeT > 120.0 { comp = safeT * 1.41 }
+        case .provia100f: if safeT > 128.0 { comp = safeT * 1.12 }
+        case .ektachrome100: if safeT > 10.0 { comp = pow(safeT / 10.0, 1.25) * 10.0 }
         case .velvia50:
             if safeT >= 4.0 { comp = pow(safeT, 1.42) }
             else if safeT >= 2.0 { comp = safeT * 1.26 }
@@ -105,6 +109,42 @@ public enum ExposureCalculator {
         }
         let adjusted = comp > safeT * 1.03
         return (comp, adjusted, formatSeconds(comp))
+    }
+
+    public static func computeDepthOfField(
+        focalLengthMM: Double,
+        aperture: Double,
+        subjectMeters: Double,
+        format: FilmFormat
+    ) -> DepthOfFieldResult {
+        let f = max(8.0, focalLengthMM)
+        let n = max(0.7, aperture)
+        let c = format.circleOfConfusionMM
+        let s = max(0.3, subjectMeters) * 1000.0
+        let hMM = (f * f) / (n * c) + f
+        let nearMM = (s * max(1.0, hMM - f)) / max(1.0, hMM + s - 2.0 * f)
+        let farMM: Double? = s >= hMM ? nil : (s * max(1.0, hMM - f)) / max(1.0, hMM - s)
+        let nearM = nearMM / 1000.0
+        let farM = farMM.map { $0 / 1000.0 }
+        let totalM = farM.map { max(0.0, $0 - nearM) }
+        return DepthOfFieldResult(
+            focalLengthMM: f,
+            aperture: n,
+            circleOfConfusionMM: c,
+            subjectMeters: s / 1000.0,
+            hyperfocalMeters: hMM / 1000.0,
+            nearMeters: nearM,
+            farMeters: farM,
+            totalMeters: totalM,
+            isInfinitySharp: farM == nil
+        )
+    }
+
+    public static func formatDistance(_ meters: Double?) -> String {
+        guard let m = meters, m.isFinite, m > 0 else { return "∞" }
+        if m < 1.0 { return String(format: "%.2fm", m) }
+        if m < 10.0 { return String(format: "%.1fm", m) }
+        return "\(Int(m.rounded()))m"
     }
 
     public static func generateEquivalentPairs(
@@ -351,5 +391,172 @@ public enum ExposureCalculator {
         else if digOk { verdict = "建议数码 RAW / HDR 包围" }
         else { verdict = "超出常规宽容度" }
         return ZoneComparison(deltaEV: delta, midpointEV: mid, slideOk: slideOk, negativeOk: negOk, digitalOk: digOk, verdict: verdict)
+    }
+
+    public static func assessStockFit(
+        spotA: Double,
+        spotB: Double,
+        exposureEV100: Double,
+        profile: FilmLatitudeProfile,
+        stockTitle: String
+    ) -> StockZoneAssessment {
+        let lowEV = min(spotA, spotB)
+        let highEV = max(spotA, spotB)
+        // Evaluate unbounded zones. Clipping to the display scale here would hide blown highlights.
+        let zLow = 5 + lowEV - exposureEV100
+        let zHigh = 5 + highEV - exposureEV100
+        let delta = highEV - lowEV
+        let shadowsClipped = zLow < profile.shadowZoneMin - 1e-8
+        let highlightsClipped = zHigh > profile.highlightZoneMax + 1e-8
+        let fits = !shadowsClipped && !highlightsClipped
+        // Smallest third-stop move that keeps BOTH samples within the stock window.
+        let lower = ceil((profile.shadowZoneMin - zLow) * 3 - 1e-8)
+        let upper = floor((profile.highlightZoneMax - zHigh) * 3 + 1e-8)
+        let roundedShift = lower <= upper ? clamp(0.0, lower, upper) / 3 : 0
+        let advice: String
+        if fits {
+            advice = "\(stockTitle) 可保留两端层次"
+        } else if lower > upper {
+            advice = "单次补偿难以兼顾，建议补光或包围曝光"
+        } else {
+            advice = highlightsClipped ? "高光有溢出风险，建议减曝" : "暗部可能丢失层次，建议加曝"
+        }
+        return StockZoneAssessment(
+            zoneA: clamp(5 + spotA - exposureEV100, 0, 10),
+            zoneB: clamp(5 + spotB - exposureEV100, 0, 10),
+            deltaEV: delta,
+            shadowsClipped: shadowsClipped,
+            highlightsClipped: highlightsClipped,
+            fitsLatitude: fits,
+            recommendedShiftEV: roundedShift,
+            advice: advice
+        )
+    }
+
+    public static func spectralFilterAdvice(
+        ambientKelvin: Int,
+        stockNativeKelvin: Int,
+        stockCode: String
+    ) -> (needed: SpectralFilterCorrection, deltaK: Int, summary: String)? {
+        let delta = ambientKelvin - stockNativeKelvin
+        if stockNativeKelvin <= 3500 && ambientKelvin >= 4600 {
+            return (.warming85B, delta, "\(stockCode) 日光偏冷 Δ\(delta)K · 建议 85B")
+        }
+        if stockNativeKelvin >= 5000 && ambientKelvin <= 3800 {
+            return (.cooling80A, abs(delta), "\(stockCode) 暖灯偏黄 Δ\(abs(delta))K · 建议 80A")
+        }
+        return nil
+    }
+
+    public static func autoCalibrateEnlarger(
+        telemetry: MeteringTelemetry,
+        profile: FilmLatitudeProfile
+    ) -> (printExposureEV: Double, yFilterShift: Double, mFilterShift: Double, preflashExposure: Double, summary: String) {
+        let effectiveBias = telemetry.evCompEV + Double(telemetry.pushPullStops) * 0.35
+        let printExposureEV = clamp(-effectiveBias * 0.45, -1.8, 1.8)
+
+        let kelvinDiff = Double(telemetry.kelvin - profile.nativeKelvin)
+        // Warm ambient (> native K) shifts Y slightly negative to cool down; cool ambient shifts Y positive to warm up.
+        let yFilterShift = clamp(-(kelvinDiff / 900.0) * 1.6 + telemetry.spectralFilter.warmthDelta * 3.5, -12.0, 12.0)
+
+        let lowerTint = telemetry.tintLabel.lowercased()
+        let mFilterShift: Double
+        if lowerTint.contains("绿") || lowerTint.contains("g") {
+            mFilterShift = 1.8
+        } else if lowerTint.contains("品") || lowerTint.contains("m") {
+            mFilterShift = -1.8
+        } else {
+            mFilterShift = 0.0
+        }
+
+        let preflash: Double
+        if let delta = telemetry.spotDeltaEV, delta > 7.5 {
+            preflash = clamp((delta - 7.0) * 0.014, 0.01, 0.08)
+        } else {
+            preflash = 0.0
+        }
+
+        let summary = String(
+            format: "放大 %+.2fEV · Y%+.1f M%+.1f%@",
+            printExposureEV,
+            yFilterShift,
+            mFilterShift,
+            preflash > 0.005 ? String(format: " · 预闪 %.3f", preflash) : ""
+        )
+        return (printExposureEV, yFilterShift, mFilterShift, preflash, summary)
+    }
+
+    /// Clamps desired shutter duration and ISO to iPhone hardware limits, trading ISO when shutter
+    /// hits a bound to preserve the requested exposure value (EV) whenever possible.
+    public static func clampHardwareExposure(
+        targetShutter: Double,
+        targetISO: Int,
+        minDuration: Double,
+        maxDuration: Double,
+        minISO: Double,
+        maxISO: Double
+    ) -> (duration: Double, iso: Double, wasClamped: Bool) {
+        let safeMinD = max(1e-6, minDuration)
+        let safeMaxD = max(safeMinD, maxDuration)
+        let safeMinI = max(1.0, minISO)
+        let safeMaxI = max(safeMinI, maxISO)
+
+        let rawD = max(1e-6, targetShutter)
+        let rawI = max(1.0, Double(targetISO))
+
+        var d = clamp(rawD, safeMinD, safeMaxD)
+        var i = rawI
+        var clamped = (abs(d - rawD) > 1e-6)
+
+        // Compensate ISO if shutter duration was clamped
+        if abs(d - rawD) > 1e-6 {
+            let neededISO = rawI * (rawD / d)
+            i = clamp(neededISO, safeMinI, safeMaxI)
+            if abs(i - neededISO) > 0.5 { clamped = true }
+        } else {
+            let clampedI = clamp(rawI, safeMinI, safeMaxI)
+            if abs(clampedI - rawI) > 0.5 {
+                clamped = true
+                // Compensate shutter if ISO was clamped
+                let neededD = rawD * (rawI / clampedI)
+                d = clamp(neededD, safeMinD, safeMaxD)
+            }
+            i = clampedI
+        }
+
+        return (duration: d, iso: i, wasClamped: clamped)
+    }
+}
+
+/// Bounds in the *rotated* video buffer, after aspect fill and the film gate.
+struct MeterWindow: Equatable {
+    let x: Range<Int>
+    let y: Range<Int>
+
+    init(width: Int, height: Int, aspect: Double, gate: CGSize) {
+        let sensor = Double(width) / Double(max(1, height))
+        let ratio = aspect > 0 && aspect.isFinite ? aspect / sensor : 1
+        func bounds(_ length: Int, _ fraction: Double) -> Range<Int> {
+            let span = min(length, max(1, Int((Double(length) * min(1, max(0, fraction))).rounded())))
+            let start = (length - span) / 2
+            return start..<(start + span)
+        }
+        x = bounds(width, min(1, ratio) * gate.width)
+        y = bounds(height, min(1, 1 / ratio) * gate.height)
+    }
+}
+
+extension ExposureCalculator {
+    // Protect highlights only when their separation from the scene exceeds the headroom.
+    static func highlightEV(scene: Double, percentile97: Double, reference: Double) -> Double {
+        let separation = log2(max(0.0005, percentile97) / max(0.0005, reference))
+        return scene + max(0, separation - 2.3)
+    }
+
+    static func filteredEV(_ raw: Double, previous: Double?, interval: Double) -> Double {
+        guard let previous, previous.isFinite, abs(raw - previous) < 1,
+              interval > 0, interval < 0.6 else { return raw }
+        let weight = 1 - exp(-interval / 0.23)
+        return previous + (raw - previous) * weight
     }
 }

@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct LumaMeterApp: App {
+struct ColorfilmEApp: App {
     @AppStorage("lumameter_theme") private var themeRaw: String = AppTheme.instrument.rawValue
 
     private var activeTheme: AppTheme {
@@ -10,7 +10,7 @@ struct LumaMeterApp: App {
 
     var body: some Scene {
         WindowGroup {
-            MainMeterView(selectedTheme: Binding(
+            RootTabView(selectedTheme: Binding(
                 get: { activeTheme },
                 set: { themeRaw = $0.rawValue }
             ))

@@ -45,5 +45,5 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`LumaMeter preview server running at http://localhost:${PORT}`);
+  console.log(`colorfilm E preview server running at http://localhost:${PORT}`);
 });
